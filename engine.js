@@ -404,11 +404,11 @@ function renderFiche(B) {
   let box = $('#ficheBody'); if (!box) { box = document.createElement('div'); box.id = 'ficheBody'; $('#fiche-j1').insertBefore(box, $('#fiche-j1 .row')); }
   box.innerHTML = S.fiche && S.fiche.key === B.key ? ficheHtml(S.fiche) : '';
 }
-async function generateFiche() {
-  await refreshForecast(true); const key = targetDay(); if (!inSeason(key)) toast('Hors saison (1er mars – 31 décembre) : fiche générée quand même.');
-  const B = buildBriefing(key); if (!B.hasMeteo) { toast('Aucune météo disponible. Connectez-vous une fois.'); return; }
+async function generateFiche(auto) {
+  await refreshForecast(true); const key = targetDay(); if (!auto && !inSeason(key)) toast('Hors saison (1er mars – 31 décembre) : fiche générée quand même.');
+  const B = buildBriefing(key); if (!B.hasMeteo) { if (!auto) toast('Aucune météo disponible. Connectez-vous une fois.'); return; }
   S.fiche = { key, generated: Date.now(), sum: B.sum, saf: B.saf, keys: B.tt.keys, moon: B.moon, strata: B.strata, sim: B.sim.map(s => ({ date: s.date, score: s.score })) };
-  await db.cfgSet('fiche', S.fiche); renderBriefing(); toast('Fiche du ' + fmtDateFr(key) + ' figée.');
+  await db.cfgSet('fiche', S.fiche); renderBriefing(); toast((auto ? 'Fiche automatique du ' : 'Fiche du ') + fmtDateFr(key) + (auto ? ' prête.' : ' figée.'));
 }
 function ficheText(F) {
   const t = ['Fiche pêche du ' + fmtDateFr(F.key)]; if (F.sum) t.push('Vent ' + Math.round(F.sum.wind) + ' km/h, rafales ' + Math.round(F.sum.gust) + ' (' + cardinal(F.sum.dir) + '), pression ' + Math.round(F.sum.press) + ' hPa' + (F.sum.storm ? ', ORAGE' : ''));
@@ -624,6 +624,16 @@ async function init() {
     saveCatch: async c => { await db.put('prises', c); },
     similar: n => { const key = targetDay(), rows = S.forecast || []; return { key, list: similarDays(S.catches, key, hr => meteoAt(rows, dayStartMs(key) + hr * 3600000), n || 15), hasMeteo: rows.length > 0 }; } });
   document.dispatchEvent(new CustomEvent('cp:ready')); renderAll();
+  /* Fiche J+1 automatique : à l'ouverture (lien de l'alerte 17h ?briefing=demain) ou dès que l'appli est ouverte après 17h */
+  let autoBusy = false;
+  const autoFiche = async (force) => {
+    if (autoBusy) return; const key = targetDay(), after17 = parisParts(Date.now()).h >= 17;
+    if (!force && !(after17 && inSeason(key))) return; if (S.fiche && S.fiche.key === key) return;
+    autoBusy = true; try { await generateFiche(true); } catch (e) { /* hors ligne : la fiche sera faite à la prochaine ouverture */ } finally { autoBusy = false; }
+  };
+  root.CP.autoFiche = autoFiche;
+  autoFiche(new URLSearchParams(location.search).get('briefing') === 'demain');
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoFiche(false); });
 }
 (document.readyState === 'loading') ? document.addEventListener('DOMContentLoaded', init) : init();
 })(typeof window !== 'undefined' ? window : globalThis);
