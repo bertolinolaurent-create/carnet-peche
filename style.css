@@ -1,0 +1,55 @@
+:root{
+  --bg:#F4F8FB; --surface:#FFFFFF; --text:#0B1F3A; --muted:#51677F;
+  --line:#CFDCE8; --accent:#0A7F94; --accent-ink:#FFFFFF; --gold:#B8860B; --danger:#C0262D;
+  --radius:14px; --tabh:64px;
+}
+:root[data-theme="night"]{
+  --bg:#0B1F3A; --surface:#12335C; --text:#E8F1F8; --muted:#9DB4CB;
+  --line:#23466F; --accent:#06B6D4; --accent-ink:#06223A; --gold:#E8B64A; --danger:#F26B6B;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:16px/1.45 "Avenir Next","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  padding-top:env(safe-area-inset-top,0px)}
+.topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.logo{width:36px;height:36px;border-radius:50%;object-fit:cover}
+.app-name{flex:1;margin:0;font-size:1.15rem;font-weight:700;letter-spacing:.01em}
+.icon-btn{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:1.2rem;cursor:pointer}
+main{padding:12px 12px calc(var(--tabh) + 24px + env(safe-area-inset-bottom,0px));max-width:720px;margin:0 auto}
+.view{display:none}.view.active{display:block}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px}
+.card h2{margin:0 0 10px;font-size:1.05rem}
+.muted{color:var(--muted);font-size:.9rem;margin:.2rem 0 .6rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+label{display:block;font-size:.85rem;color:var(--muted)}
+.field{display:block;width:100%;min-height:46px;margin-top:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
+.btn{min-height:46px;padding:10px 16px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn.danger{background:var(--danger);color:#fff}
+.btn.small{min-height:38px;padding:6px 12px}
+.btn.small.active{background:var(--accent);color:var(--accent-ink)}
+.btn:focus-visible,.field:focus-visible,.tabbar button:focus-visible,.subtabs button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn[hidden]{display:none}
+.links{display:flex;flex-direction:column;gap:8px}
+.timer{font-size:2.6rem;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:6px 0}
+.stats{display:flex;justify-content:space-around;text-align:center;margin-bottom:8px}
+.stats b{display:block;font-size:1.4rem;color:var(--gold)}.stats span{font-size:.8rem;color:var(--muted)}
+.placeholder{display:flex;align-items:center;justify-content:center;min-height:90px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:.9rem;text-align:center;padding:8px}
+.map{min-height:340px}
+.kv{list-style:none;margin:8px 0 0;padding:0}
+.zones{list-style:none;margin:0;padding:0}
+.zones li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.zones i{width:16px;height:16px;border-radius:50%;flex:none}
+.album{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.subtabs{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto}
+.subtabs button{flex:1;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font:inherit;white-space:nowrap;cursor:pointer}
+.subtabs button.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.subview{display:none}.subview.active{display:block}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;height:calc(var(--tabh) + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:var(--surface);border-top:1px solid var(--line)}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:var(--muted);font:inherit;font-size:.72rem;cursor:pointer}
+.tabbar button span{font-size:1.4rem;line-height:1}
+.tabbar button.active{color:var(--accent);font-weight:700}
+.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;z-index:20}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}

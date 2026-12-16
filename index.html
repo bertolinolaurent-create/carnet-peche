@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carnet de pêche</title>
+<meta name="theme-color" content="#0B1F3A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <img id="logo" class="logo" src="icon.svg" alt="Logo">
+  <h1 id="appName" class="app-name">Carnet de pêche</h1>
+  <button id="themeBtn" class="icon-btn" aria-label="Basculer Jour / Nuit">☀️</button>
+</header>
+
+<main id="views">
+
+  <!-- 1. BRIEFING -->
+  <section id="tab-briefing" class="view active">
+    <div class="card" id="fiche-j1">
+      <h2>Fiche tactique de demain</h2>
+      <p class="muted" id="fiche-status">Aucune fiche générée. Disponible chaque jour à 17h00.</p>
+      <div class="row"><button class="btn" id="btnGenFiche">Générer la fiche J+1</button><button class="btn ghost" id="btnShareFiche">Partager</button></div>
+    </div>
+    <div class="card"><h2>Marées &amp; courants du Grau</h2><div id="tideChart" class="placeholder">Courbe (indice estimé)</div><ul class="kv" id="tideTimes"></ul></div>
+    <div class="card"><h2>Phase lunaire</h2><div id="moonBox" class="placeholder">—</div></div>
+    <div class="card"><h2>Pics d'activité</h2><div id="peaksBox" class="placeholder">—</div></div>
+    <div class="card"><h2>Conditions identiques en archive</h2><div id="similarBox" class="placeholder">—</div></div>
+    <div class="card"><h2>Raccourcis</h2>
+      <div class="links">
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://marine.meteoconsult.fr/meteo-marine/bulletin-detaille/port-89/previsions-meteo-la-grande-motte-aujourdhui">Météo Consult Marine</a>
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://www.windy.com/43.558/4.085?43.535,4.105,12">Windy Ponant</a>
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://fishingpoints.app/fr/tides/france/la-grande-motte">Fishing Points</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. SESSION -->
+  <section id="tab-session" class="view">
+    <div class="card">
+      <h2>Session</h2>
+      <div class="timer" id="chrono">00:00:00</div>
+      <div class="stats">
+        <div><b id="distKm">0,00</b><span>km</span></div>
+        <div><b id="distSteps">0</b><span>pas</span></div>
+        <div><b id="sessStars">☆☆☆☆</b><span>session</span></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnStartKayak">▶ Démarrer KAYAK / ANNEXE</button>
+        <button class="btn" id="btnStartFoot">▶ Démarrer À PIED</button>
+        <button class="btn danger" id="btnEnd" hidden>■ Fin de session</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Nouvelle prise</h2>
+      <div class="row"><button class="btn" id="btnVoice">🎤 Dictée vocale</button><button class="btn ghost" id="btnBlank">Bredouille 0 ★</button><button class="btn ghost" id="btnTouch">Touche / suivi</button></div>
+      <input id="voiceText" class="field" placeholder="Ex. : Loup 48 cm, cassure, surface, stickbait, point 14, eau 17 degrés">
+      <div class="grid2">
+        <label>Espèce<select id="fSpecies" class="field"><option>Loup</option><option>Daurade</option><option>Seiche</option></select></label>
+        <label>Taille (cm)<input id="fSize" class="field" type="number" step="0.5" inputmode="decimal"></label>
+        <label>Poids (kg)<input id="fWeight" class="field" type="number" step="0.01" inputmode="decimal"></label>
+        <label>Zone<select id="fZone" class="field"></select></label>
+        <label id="lblStrata">Strate du leurre<select id="fStrata" class="field"><option value="">—</option><option value="surface">Surface</option><option value="artist">Artist / poisson nageur</option><option value="souple">Souple (fond)</option></select></label>
+        <label>Eau (°C)<input id="fWater" class="field" type="number" step="0.1" inputmode="decimal"></label>
+        <label>Point GPS<input id="fWpt" class="field" inputmode="numeric" placeholder="014"></label>
+        <label>Courant observé<select id="fCurrent" class="field"><option value="">—</option><option>entrant</option><option>sortant</option><option>nul</option></select></label>
+      </div>
+      <label>Notes<textarea id="fNotes" class="field" rows="2"></textarea></label>
+      <div class="row"><button class="btn" id="btnSaveCatch">Enregistrer la prise</button></div>
+    </div>
+  </section>
+
+  <!-- 3. CARTE -->
+  <section id="tab-carte" class="view">
+    <div class="card">
+      <div class="row"><button class="btn small active" data-map="sat">Satellite</button><button class="btn small ghost" data-map="plan">Plan</button><button class="btn small ghost" id="btnAddZone">+ Zone</button><label class="btn small ghost filebtn">Import .GPX<input id="gpxInput" type="file" accept=".gpx" hidden></label></div>
+      <div id="map" class="map placeholder">Carte (Bloc 3)</div>
+    </div>
+    <div class="card"><h2>Zones</h2><ul id="zoneList" class="zones"></ul></div>
+  </section>
+
+  <!-- 4. CARNET -->
+  <section id="tab-carnet" class="view">
+    <nav class="subtabs" data-group="carnet">
+      <button class="active" data-sub="journal">Journal</button>
+      <button data-sub="records">Records &amp; cumuls</button>
+      <button data-sub="album">Album</button>
+    </nav>
+    <div class="subview active" data-sub="journal"><div class="card"><h2>Journal des prises</h2><div id="journalList" class="placeholder">Aucune prise enregistrée.</div></div></div>
+    <div class="subview" data-sub="records">
+      <div class="card"><h2>Records</h2><div id="recordsBox" class="placeholder">Loup 63 cm · Daurade 43 cm (provisoire)</div></div>
+      <div class="card"><h2>Cumul annuel</h2>
+        <select id="yearSel" class="field"><option>2022</option><option>2023</option><option>2024</option><option>2025</option><option selected>2026</option><option>Total</option></select>
+        <div id="cumulBox" class="placeholder">—</div>
+      </div>
+      <div class="card"><h2>Strates de leurres (loup)</h2><div id="strataBox" class="placeholder">—</div></div>
+    </div>
+    <div class="subview" data-sub="album"><div class="card"><h2>Album photos</h2><div id="albumGrid" class="album"></div></div></div>
+  </section>
+
+  <!-- 5. OUTILS -->
+  <section id="tab-outils" class="view">
+    <nav class="subtabs" data-group="outils">
+      <button class="active" data-sub="appats">Appâts</button>
+      <button data-sub="import">Import Excel</button>
+      <button data-sub="reglages">Réglages</button>
+    </nav>
+    <div class="subview active" data-sub="appats"><div class="card"><h2>Récolte d'appâts naturels</h2><div id="baitBox" class="placeholder">—</div></div></div>
+    <div class="subview" data-sub="import">
+      <div class="card"><h2>Import Excel</h2>
+        <label class="btn filebtn">Choisir un fichier .xlsx<input id="xlsxInput" type="file" accept=".xlsx,.xls,.csv" hidden></label>
+        <div id="importPreview" class="placeholder">Aperçu et correspondance des colonnes</div>
+      </div>
+      <div class="card"><h2>Enrichissement météo historique</h2><p class="muted" id="enrichStatus">Prises à compléter : 0</p><button class="btn" id="btnEnrich">Lancer l'enrichissement</button></div>
+    </div>
+    <div class="subview" data-sub="reglages">
+      <div class="card"><h2>Identité</h2>
+        <label>Nom de l'application<input id="setName" class="field" value="Carnet de pêche"></label>
+        <label class="btn ghost filebtn">Changer le logo<input id="setLogo" type="file" accept="image/png,image/jpeg,image/svg+xml" hidden></label>
+      </div>
+      <div class="card"><h2>Règles</h2>
+        <div class="grid2">
+          <label>Maille loup (cm)<input id="setMailleLoup" class="field" type="number" value="30"></label>
+          <label>Maille daurade (cm)<input id="setMailleDaurade" class="field" type="number" value="23"></label>
+        </div>
+        <p class="muted">Vérifiez les mailles auprès de la DDTM / Affaires maritimes.</p>
+      </div>
+      <div class="card"><h2>Sauvegarde</h2>
+        <div class="row"><button class="btn" id="btnExportXlsx">Export Excel</button><button class="btn" id="btnExportZip">Sauvegarde totale (.zip)</button><button class="btn ghost" id="btnShareBackup">Partager vers Drive</button></div>
+        <p class="muted" id="backupStatus">Aucune sauvegarde.</p>
+      </div>
+      <div class="card"><h2>Alerte de 17h</h2><button class="btn" id="btnIcs">Télécharger l'alerte agenda (.ics)</button></div>
+    </div>
+  </section>
+
+</main>
+
+<nav class="tabbar" id="tabbar" aria-label="Navigation principale">
+  <button class="active" data-tab="briefing"><span>🌤️</span>Briefing</button>
+  <button data-tab="session"><span>🎣</span>Session</button>
+  <button data-tab="carte"><span>🗺️</span>Carte</button>
+  <button data-tab="carnet"><span>🏆</span>Carnet</button>
+  <button data-tab="outils"><span>⚙️</span>Outils</button>
+</nav>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script src="ui.js"></script>
+<!-- Bloc 2 : <script src="engine.js"></script> -->
+<!-- Bloc 3 : <script src="features.js"></script> -->
+</body>
+</html>

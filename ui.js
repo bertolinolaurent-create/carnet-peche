@@ -1,0 +1,77 @@
+/* ui.js — navigation, sous-onglets, thème, identité (Bloc 1). Aucune dépendance. */
+(function(){
+  'use strict';
+  const $ = (s, r=document) => r.querySelector(s);
+  const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+
+  // Stockage provisoire du thème/nom : remplacé par IndexedDB (store "config") au Bloc 2.
+  const cfg = {
+    get(k, d){ try{ const v = localStorage.getItem('cp:'+k); return v===null ? d : v; }catch(e){ return d; } },
+    set(k, v){ try{ localStorage.setItem('cp:'+k, v); }catch(e){} }
+  };
+
+  window.CP = window.CP || {};
+  window.CP.toast = function(msg){
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove('show'), 2400);
+  };
+  window.CP.showTab = showTab;
+
+  function showTab(name){
+    $$('.view').forEach(v => v.classList.toggle('active', v.id === 'tab-'+name));
+    $$('#tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    window.scrollTo(0,0);
+    document.dispatchEvent(new CustomEvent('cp:tab', {detail:name}));
+  }
+  $('#tabbar').addEventListener('click', e => {
+    const b = e.target.closest('button[data-tab]'); if(b) showTab(b.dataset.tab);
+  });
+
+  $$('.subtabs').forEach(nav => {
+    nav.addEventListener('click', e => {
+      const b = e.target.closest('button[data-sub]'); if(!b) return;
+      const scope = nav.parentElement;
+      $$('button', nav).forEach(x => x.classList.toggle('active', x === b));
+      $$('.subview', scope).forEach(v => v.classList.toggle('active', v.dataset.sub === b.dataset.sub));
+    });
+  });
+
+  function applyTheme(t){
+    document.documentElement.dataset.theme = t;
+    $('#themeBtn').textContent = t === 'night' ? '☀️' : '🌙';
+    $('meta[name="theme-color"]').content = t === 'night' ? '#0B1F3A' : '#F4F8FB';
+  }
+  applyTheme(cfg.get('theme', 'night'));
+  $('#themeBtn').addEventListener('click', () => {
+    const t = document.documentElement.dataset.theme === 'night' ? 'day' : 'night';
+    applyTheme(t); cfg.set('theme', t);
+    document.dispatchEvent(new CustomEvent('cp:theme', {detail:t}));
+  });
+
+  // Nom personnalisable
+  const nameEl = $('#appName'), nameIn = $('#setName');
+  const savedName = cfg.get('name', 'Carnet de pêche');
+  nameEl.textContent = savedName; nameIn.value = savedName; document.title = savedName;
+  nameIn.addEventListener('change', () => {
+    const v = nameIn.value.trim() || 'Carnet de pêche';
+    nameEl.textContent = v; document.title = v; cfg.set('name', v);
+  });
+
+  // Logo personnalisé (provisoire : stocké en data-URL ; IndexedDB au Bloc 2)
+  const logo = $('#logo');
+  const savedLogo = cfg.get('logo', null); if(savedLogo) logo.src = savedLogo;
+  $('#setLogo').addEventListener('change', e => {
+    const f = e.target.files[0]; if(!f) return;
+    const r = new FileReader();
+    r.onload = () => { logo.src = r.result; cfg.set('logo', r.result); CP.toast('Logo mis à jour'); };
+    r.readAsDataURL(f);
+  });
+
+  // Strate du leurre : visible uniquement pour le loup
+  const sp = $('#fSpecies'), strata = $('#lblStrata');
+  const syncStrata = () => { strata.hidden = sp.value !== 'Loup'; };
+  sp.addEventListener('change', syncStrata); syncStrata();
+
+  // Lien direct depuis l'alerte .ics : ?briefing=demain
+  if(new URLSearchParams(location.search).get('briefing') === 'demain') showTab('briefing');
+})();
