@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carnet de pêche – Mode d'emploi</title>
+<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
+<style>
+:root{--bg:#F4F8FB;--sf:#fff;--tx:#0B1F3A;--mu:#51677F;--ln:#CFDCE8;--ac:#0A7F94;--gd:#B8860B}
+@media (prefers-color-scheme:dark){:root{--bg:#0B1F3A;--sf:#12335C;--tx:#E8F1F8;--mu:#9DB4CB;--ln:#23466F;--ac:#06B6D4;--gd:#E8B64A}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 "Avenir Next","Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px 16px 60px}
+.back{display:inline-block;margin:6px 0 10px;color:var(--ac);font-weight:600;text-decoration:none}
+.hero{text-align:center;padding:18px 8px 10px}.hero img{width:92px;height:92px;border-radius:20px}
+h1{font-size:1.8rem;margin:.4rem 0 .1rem}.ver{color:var(--mu);font-size:.9rem}
+h2{font-size:1.35rem;margin:0 0 .6rem;color:var(--ac);border-bottom:1px solid var(--ln);padding-bottom:6px}
+h3{font-size:1.05rem;margin:1.1rem 0 .3rem}
+section{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:14px 16px;margin:14px 0}
+nav.toc{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:12px 16px}
+nav.toc ol{margin:.3rem 0 0;padding-left:1.3rem}nav.toc a{color:var(--tx);text-decoration:none}
+ul,ol{padding-left:1.3rem;margin:.3rem 0 .6rem}li{margin:.2rem 0}
+.tip,.warn{border-radius:10px;padding:8px 12px;margin:.7rem 0;font-size:.95rem}
+.tip{background:rgba(10,127,148,.12);border:1px solid var(--ac)}.warn{background:rgba(245,158,11,.16);border:1px solid #d97706}
+table{border-collapse:collapse;width:100%;margin:.5rem 0;font-size:.93rem}th,td{border:1px solid var(--ln);padding:6px 8px;text-align:left;vertical-align:top}th{background:rgba(10,127,148,.12)}
+kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;padding:0 6px;background:var(--bg);font-size:.9em}
+.muted{color:var(--mu)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+@media print{
+ :root{--bg:#fff;--sf:#fff;--tx:#111;--mu:#444;--ln:#bbb;--ac:#0A6E80}
+ body{font-size:11pt}.back,.noprint{display:none}main{max-width:none;padding:0}
+ section{break-inside:auto;border-radius:6px}h2,h3{break-after:avoid}tr,.tip,.warn{break-inside:avoid}
+ .hero{padding-top:60px;break-after:page}.hero img{width:140px;height:140px}.hero h1{font-size:2.4rem}
+ nav.toc{break-after:page}
+ a{color:inherit;text-decoration:none}
+}
+</style>
+</head>
+<body>
+<main>
+<a class="back noprint" href="index.html">← Retour à l'appli</a>
+
+<div class="hero">
+  <img src="icon.svg?v=2" alt="Logo Carnet de pêche">
+  <h1>Carnet de pêche</h1>
+  <div>Mode d'emploi complet</div>
+  <div class="ver">La Grande-Motte · Étang du Ponant, Canal du Vidourle, Plage de l'Espiguette<br>Version 1 du mode d'emploi · décembre 2026</div>
+</div>
+
+<nav class="toc"><b>Sommaire</b>
+<ol>
+<li><a href="#intro">À quoi sert l'appli</a></li>
+<li><a href="#install">Installer et mettre à jour</a></li>
+<li><a href="#briefing">Briefing : préparer la sortie</a></li>
+<li><a href="#session">Session : pêcher et noter</a></li>
+<li><a href="#carte">Carte et zones</a></li>
+<li><a href="#carnet">Carnet : records, journal, album</a></li>
+<li><a href="#outils">Outils : appâts, saison, import, réglages</a></li>
+<li><a href="#calculs">Comprendre les calculs</a></li>
+<li><a href="#securite">Sécurité</a></li>
+<li><a href="#donnees">Vos données et sauvegardes</a></li>
+<li><a href="#depannage">Dépannage et questions fréquentes</a></li>
+<li><a href="#versions">Historique des versions</a></li>
+</ol></nav>
+
+<section id="intro"><h2>1. À quoi sert l'appli</h2>
+<p>Carnet de pêche est votre carnet personnel de pêche sportive aux leurres à La Grande-Motte. Elle fait quatre choses :</p>
+<ul>
+<li><b>Préparer</b> : elle rassemble météo, vent, marée, lune, lever et coucher du soleil, et vous propose une tactique pour demain.</li>
+<li><b>Noter</b> : vous enregistrez vos prises en quelques secondes, à la voix ou au clavier, avec photo et position.</li>
+<li><b>Comparer</b> : elle retrouve les sorties passées qui ressemblent à demain (« jours jumeaux ») et classe les zones.</li>
+<li><b>Garder</b> : records, cumuls, journal, album photos, sauvegardes.</li>
+</ul>
+<p>Elle fonctionne <b>hors connexion</b> pour tout ce qui est déjà enregistré. Une connexion est nécessaire pour récupérer la météo, la mer et les fonds de carte.</p>
+<div class="tip">Les cinq onglets du bas : <b>Briefing</b>, <b>Session</b>, <b>Carte</b>, <b>Carnet</b>, <b>Outils</b>.</div>
+</section>
+
+<section id="install"><h2>2. Installer et mettre à jour</h2>
+<h3>Mettre l'appli sur l'écran d'accueil (Samsung)</h3>
+<ol>
+<li>Ouvrez l'adresse de l'appli dans Chrome et attendez le chargement complet.</li>
+<li>Menu à trois points › « Ajouter à l'écran d'accueil » ou « Installer l'application ».</li>
+<li>Si vous aviez déjà un raccourci avec un ancien logo, supprimez-le d'abord puis recréez-le.</li>
+</ol>
+<h3>Mettre à jour (nouvelle version des fichiers)</h3>
+<ol>
+<li>Dézippez le fichier <b>carnet-peche-COMPLET.zip</b> sur le PC.</li>
+<li>Sur GitHub, ouvrez le dépôt › « Add file » › « Upload files ».</li>
+<li>Sélectionnez <b>tous</b> les fichiers du dossier (<kbd>Ctrl</kbd> + <kbd>A</kbd>) et glissez-les <b>d'un coup</b>. Glissez les fichiers, pas le dossier.</li>
+<li>Gardez les noms exacts (sans « (1) »), branche principale, puis « Commit changes ».</li>
+<li>Attendez une à deux minutes, puis <b>rechargez l'appli deux fois</b> (PC et téléphone).</li>
+</ol>
+<div class="warn">Vos prises ne sont pas dans ces fichiers : elles sont dans le navigateur de chaque appareil. Mettre à jour ne les efface pas. Faites tout de même une sauvegarde avant une grosse mise à jour (voir « Vos données »).</div>
+</section>
+
+<section id="briefing"><h2>3. Briefing : préparer la sortie</h2>
+<p>Deux sous-onglets en haut : <b>Demain</b> (prévisions pour préparer la sortie du lendemain) et <b>Aujourd'hui</b> (conditions du jour). Les deux ont la même présentation.</p>
+<h3>La grille de 6 cases</h3>
+<p>C'est le coup d'œil : six cases, deux par ligne. Touchez une case pour aller au détail.</p>
+<table>
+<tr><th>Case</th><th>Ce qu'elle affiche</th><th>Couleur</th></tr>
+<tr><td><b>Vent et pression</b></td><td>Vent à <b>7 h</b> (force, direction, rafales) et pression avec sa tendance (↗ monte, ↘ baisse, → stable).</td><td>Vert, jaune ou rouge selon les règles de sécurité kayak (voir plus bas).</td></tr>
+<tr><td><b>Température et ciel</b></td><td>Température à 7 h ; ciel : ensoleillé, dégagé, couvert, averses, pluie forte ou orage.</td><td>Rouge si orage ou pluie forte dans la journée, sinon bleu.</td></tr>
+<tr><td><b>Marée</b></td><td>Heure du point le plus bas et du point le plus haut de la journée. Le mot « indice » signale un modèle non calibré.</td><td>Aucune (neutre).</td></tr>
+<tr><td><b>Zones</b></td><td>Les 3 zones les plus favorables, avec vos noms de zones et leurs étoiles. Les zones interdites ce jour-là sont écartées.</td><td>Vert si la meilleure zone a 4 étoiles ou plus, jaune sinon. Rouge si toutes sont déconseillées.</td></tr>
+<tr><td><b>Type de pêche</b></td><td>« À pied » (pêcheur avec canne) si l'embarcation est interdite, sinon « En embarcation » (kayak).</td><td>Vert ; jaune si prudence ; jaune aussi pour « à pied » forcé.</td></tr>
+<tr><td><b>Poisson visé</b></td><td>Loup ou daurade en gros (le plus probable d'après vos prises et la saison), l'autre en plus petit s'il reste crédible.</td><td>Vert.</td></tr>
+</table>
+<div class="tip">Le vent est volontairement donné à 7 h. Pour les autres heures de la journée, utilisez les raccourcis Windy ou Météo Consult Marine en bas de page.</div>
+<h3>Tactique demain (fiche J+1)</h3>
+<ul>
+<li>La fiche se génère <b>automatiquement</b> quand vous ouvrez l'appli après 17 h pendant la saison (1er mars → 31 décembre).</li>
+<li>Vous pouvez la générer <b>à tout moment</b> avec « Générer la fiche J+1 ». Elle porte toujours sur le lendemain.</li>
+<li>Elle résume vent, sécurité par lieu, marée, lune, leurre conseillé. Le bouton « Partager » l'envoie.</li>
+<li>Pour être alerté à 17 h : Outils › Réglages › Alerte de 17 h (agenda).</li>
+</ul>
+<h3>Les cartes sous la grille</h3>
+<ul>
+<li><b>Marées et courants du Grau</b> : courbe de la journée et heures clés. C'est un <b>indice</b> : en Méditerranée la marée est faible et le vent et la pression pèsent autant. Voir « Calibrage de la marée ».</li>
+<li><b>Eau et lune</b> : température de l'étang si vous l'avez saisie (moins de 24 h), sinon température de la mer à 7 h avec la houle ; phase de la lune et effet sur les courants.</li>
+<li><b>Pics d'activité</b> : aube, crépuscule et étales, avec les heures. ⭐ = aube ou crépuscule qui coïncide avec une étale.</li>
+<li><b>Jours jumeaux</b> : voir « Comprendre les calculs ».</li>
+<li><b>Récap du jour</b> (sous-onglet Aujourd'hui) : même fiche, de l'heure actuelle à 21 h. Bouton « Actualiser ».</li>
+<li><b>Raccourcis</b> : Météo Consult Marine, Windy, Fishing Points, marées La Grande-Motte.</li>
+</ul>
+<p class="muted">La source de la météo (Météo-France AROME ou modèle standard) est indiquée sous le bandeau Demain ou Aujourd'hui.</p>
+</section>
+
+<section id="session"><h2>4. Session : pêcher et noter</h2>
+<h3>Déroulé d'une sortie</h3>
+<ol>
+<li>Notez la <b>température de l'eau</b> lue sur le sondeur dans « Eau de l'étang » puis « Noter ». Refaites-le si elle change. Elle est reprise automatiquement dans vos prises et votre sortie.</li>
+<li>Touchez <b>Démarrer KAYAK / ANNEXE</b> ou <b>Démarrer À PIED</b>. Le chronomètre et la distance (GPS ou pas) s'affichent. En kayak, un avertissement apparaît si la météo l'interdit.</li>
+<li>À chaque poisson, remplissez « Nouvelle prise » (voir ci-dessous) puis « Enregistrer la prise ».</li>
+<li>À la fin : <b>Fin de session</b>. Le bilan donne les étoiles de la session, la durée, la distance et les prises maillées par heure.</li>
+</ol>
+<h3>Nouvelle prise</h3>
+<ul>
+<li><b>Dictée vocale</b> : touchez le micro et dites par exemple « Loup 48 cm, cassure, surface, stickbait, point 14, eau 17 degrés ». L'appli remplit les champs (espèce, taille, zone grâce aux mots-clés, leurre, point GPS, eau). Vérifiez, corrigez si besoin. Vous pouvez aussi écrire la phrase dans la zone de texte et toucher « Analyser le texte ».</li>
+<li><b>Champs</b> : espèce (loup, daurade, seiche), taille, poids (estimé automatiquement s'il est vide), zone, type de leurre (loup uniquement : surface, artist ou poisson nageur, souple), eau, point GPS, courant observé, notes.</li>
+<li><b>Photo</b> : prise depuis l'appareil, réduite automatiquement.</li>
+<li><b>Zone</b> : si vous n'en choisissez pas, l'appli utilise votre position GPS pour la deviner.</li>
+<li><b>Météo</b> : le vent, la pression, les nuages et l'eau de mer de l'instant sont enregistrés avec la prise.</li>
+</ul>
+<h3>Les compteurs maillés / non maillés</h3>
+<p>Sous « Enregistrer la prise », deux gros nombres : poissons <b>maillés</b> (vert) et <b>non maillés</b> (orange) de la session pour l'<b>espèce sélectionnée</b> dans le formulaire (qu'elle vienne du vocal, de la saisie ou du menu). Mailles : loup 30 cm, daurade 23 cm (modifiables dans Réglages). Pour la seiche, un seul nombre. Hors session, les compteurs comptent les prises du jour.</p>
+<h3>Bredouille, touche et sorties sans prise</h3>
+<ul>
+<li><b>Bredouille 0 ★</b> : marque la session comme sans poisson.</li>
+<li><b>Touche / suivi</b> : compte une touche sans prise.</li>
+<li>Une session terminée sans prise est <b>enregistrée comme sortie sans prise</b> avec la météo et la température d'eau. Elle compte ensuite dans les jours jumeaux.</li>
+<li><b>Ajouter une sortie sans prise (passée)</b>, tout en bas de l'onglet : date et heure d'une ancienne sortie sans prise.</li>
+</ul>
+<h3>Les étoiles de session</h3>
+<table>
+<tr><th>★</th><th>Loup</th><th>Daurade</th></tr>
+<tr><td>4</td><td>5 maillés ou plus, ou un poisson de 45 cm ou plus</td><td>Plus de 10 maillées, ou 2 de 30 cm ou plus, ou une de 40 cm ou plus</td></tr>
+<tr><td>3</td><td>2 à 4 maillés, ou un de 35 cm ou plus</td><td>2 maillées ou plus, ou une de 30 cm ou plus</td></tr>
+<tr><td>2</td><td>1 maillé, ou 10 non maillés</td><td>1 maillée, ou 10 non maillées</td></tr>
+<tr><td>1</td><td>au moins 1 non maillé</td><td>au moins 1 non maillée</td></tr>
+</table>
+</section>
+
+<section id="carte"><h2>5. Carte et zones</h2>
+<ul>
+<li><b>Satellite / Plan</b> : fond de carte. Il demande une connexion ; les tuiles déjà vues restent disponibles hors ligne.</li>
+<li><b>Moi</b> : centre la carte sur votre position.</li>
+<li><b>Gros chiffres colorés dans chaque zone</b> : nombre de loups pris pendant la saison (1er mars → 31 décembre). Le total et le nombre de prises « sans zone » sont sous la carte.</li>
+<li><b>+ Zone</b> : crée une nouvelle zone à vous.</li>
+<li><b>Import .GPX</b> : lit un fichier de waypoints (par exemple exporté de votre sondeur) et signale les prises proches.</li>
+</ul>
+<h3>Liste des zones</h3>
+<p>Pour chaque zone : pastille de sécurité (🟢 🟠 🔴), note de 1 à 5 étoiles (d'après les journées qui ressemblent au jour visé), puis quatre boutons :</p>
+<table>
+<tr><th>Bouton</th><th>Action</th></tr>
+<tr><td>🔎</td><td>Voir la zone sur la carte.</td></tr>
+<tr><td>✎</td><td>Tracer ou modifier le contour (polygone fermé). Touchez les points sur la carte, puis validez.</td></tr>
+<tr><td>📍</td><td>Placer le centre de la zone.</td></tr>
+<tr><td>🏷️</td><td>Mots-clés vocaux : les mots qui, dits à voix haute, désignent cette zone.</td></tr>
+</table>
+<p>Zones d'origine : Port Grégau Belambra, 2x2 voies et parking voile, Abîmes et planches, Chevaux bouées milieu, Filets virage, Cassure terrain de foot, Canal du Vidourle (Bassine), Plage de l'Espiguette, plus vos zones.</p>
+<div class="tip">Les notes et pastilles sont calculées pour aujourd'hui avant 17 h, pour demain après 17 h. Une ligne au-dessus de la liste le précise.</div>
+</section>
+
+<section id="carnet"><h2>6. Carnet : records, journal, album</h2>
+<ul>
+<li><b>Records et cumuls</b> (affiché en premier) : le plus gros loup et la plus grosse daurade ; cumul annuel (nombre, mètres cumulés, poids) avec choix de l'année ou « Total » ; répartition par technique de leurres pour le loup (surface, artist, souple) avec son propre choix d'année.</li>
+<li><b>Journal</b> : les prises de la saison en cours (1er mars → 31 décembre), avec taille, catégorie, poids, date, zone, leurre. Boutons : photo (appareil photo ou image) et suppression.</li>
+<li><b>Album</b> : toutes vos photos ; touchez pour agrandir.</li>
+</ul>
+<p class="muted">Le 1er mars de chaque année, le journal et les chiffres de la carte repartent à zéro pour la nouvelle saison ; les années passées restent dans « Cumul annuel ».</p>
+</section>
+
+<section id="outils"><h2>7. Outils</h2>
+<h3>Appâts (vers et crabes)</h3>
+<ol>
+<li>Après une récolte, dans « Bilan de ma récolte », touchez une réponse pour chaque appât : Mauvaise, Bonne ou Très bonne (Vers du Ponant, Crabes).</li>
+<li>L'heure, la marée, la météo et la lune sont enregistrées toutes seules.</li>
+<li>« Noter une récolte passée ou ajouter un lieu » permet de corriger la date, l'heure, le lieu.</li>
+<li>« Annuler ma dernière réponse » retire la dernière.</li>
+<li>« Quand y aller ? » : après 10 notes, l'appli propose les meilleurs créneaux ; avant, elle montre votre progression.</li>
+<li>« Ce que montrent vos récoltes » : résultats par marée, moment, vent, température, lune, mois.</li>
+</ol>
+<h3>Saison</h3>
+<p>Informations biologiques du jour : période de reproduction du loup (décembre → mars), présence de la daurade dans l'étang selon le mois. C'est une information, sans effet sur les calculs.</p>
+<h3>Import Excel</h3>
+<ul>
+<li>« Choisir un fichier .xlsx » : l'appli montre un aperçu et la correspondance des colonnes avant d'importer.</li>
+<li><b>Enrichissement météo</b> : complète les anciennes prises avec vent, pression, nuages et lune (connexion requise). Lancez-le après un import et de temps en temps.</li>
+</ul>
+<h3>Réglages</h3>
+<ul>
+<li><b>Identité</b> : nom de l'appli, logo personnalisé, retour au logo d'origine.</li>
+<li><b>Règles</b> : mailles du loup et de la daurade. Vérifiez-les auprès de la DDTM / Affaires maritimes.</li>
+<li><b>Calibrage de la marée</b> : facultatif. Importez des mesures du marégraphe de Port-Camargue (data.shom.fr, REFMAR, station 804, 1 à 3 mois, heures horaires) ; l'appli ajuste son modèle et le mot « indice » disparaît. « Revenir au modèle d'origine » annule.</li>
+<li><b>Sauvegarde</b> : Export Excel, Sauvegarde totale (.zip), Partager vers Drive, Restaurer une sauvegarde.</li>
+<li><b>Alerte de 17 h</b> : fichier d'agenda (.ics) qui vous rappelle d'ouvrir l'appli pour la fiche du lendemain.</li>
+<li><b>Mode d'emploi</b> : ce document, lisible dans l'appli ou en PDF.</li>
+</ul>
+</section>
+
+<section id="calculs"><h2>8. Comprendre les calculs</h2>
+<h3>Jours jumeaux</h3>
+<p>L'appli compare la météo prévue (vent, direction, pression, tendance de la pression, nuages) la lune et la saison avec celles de toutes vos sorties passées. Elle affiche les plus proches avec un pourcentage de ressemblance, un code couleur (vert belle pêche, jaune moyen, rouge mauvaise) et ce qui a été pris.</p>
+<ul>
+<li>Les <b>sorties sans prise</b> comptent aussi : sans elles, l'appli ne verrait que les jours où vous avez pris du poisson.</li>
+<li>La ligne <b>Fiabilité faible / moyenne / bonne</b> indique sur combien de journées proches (≥ 60 % de ressemblance) repose l'avis : 8 ou plus = bonne, 3 à 7 = moyenne, moins = faible.</li>
+<li>Plus vous notez de sorties (même sans prise), plus l'avis est fiable.</li>
+</ul>
+<h3>Zones</h3>
+<p>Les étoiles de zones viennent des prises faites lors des journées qui ressemblent au jour visé ; les poissons maillés comptent davantage, les gros encore plus. Les prises <b>sans zone</b> ne comptent pas : indiquez la zone à chaque prise.</p>
+<h3>Poisson visé</h3>
+<p>Calculé à partir de vos prises des journées proches (ou de la même période de l'année), maillés pondérés. En l'absence de données, la saison décide : daurade d'avril à septembre, loup le reste de l'année.</p>
+<h3>Marée</h3>
+<p>Modèle astronomique simplifié (4 composantes) corrigé de la pression et du vent. Les heures sont un <b>indice</b>, non calibré tant que vous n'avez pas importé de mesures. Pour une marée officielle, utilisez le raccourci « Marées La Grande-Motte ».</p>
+<h3>Météo et mer</h3>
+<ul>
+<li>Prévisions : Météo-France AROME (environ 1,5 km, 2 jours) via Open-Meteo ; repli automatique sur le modèle standard si besoin.</li>
+<li>Eau de mer : modèle marin Open-Meteo (température, houle). <b>Valeur de la mer, pas de l'étang</b> : notez la température de l'étang lue sur votre sondeur.</li>
+<li>Lever et coucher du soleil, phases de la lune : calculés dans l'appli.</li>
+</ul>
+</section>
+
+<section id="securite"><h2>9. Sécurité</h2>
+<table>
+<tr><th>Lieu</th><th>Règle de l'appli</th></tr>
+<tr><td>Kayak / annexe</td><td>🔴 Interdit si orage ou rafales ≥ 30 km/h · 🟠 prudence si vent moyen ≥ 20 km/h · 🟢 sinon</td></tr>
+<tr><td>Plage de l'Espiguette</td><td>🔴 Interdit si orage ou rafales &gt; 30 km/h</td></tr>
+<tr><td>Ponton Grégau, Canal du Vidourle</td><td>🔴 À éviter seulement en cas d'orage</td></tr>
+</table>
+<div class="warn">L'appli est une aide à la décision. Elle ne remplace ni la météo marine officielle, ni votre jugement. Vérifiez les bulletins avant de sortir, portez votre gilet, prévenez quelqu'un.</div>
+</section>
+
+<section id="donnees"><h2>10. Vos données et sauvegardes</h2>
+<ul>
+<li>Vos prises, photos et réglages sont enregistrés <b>dans le navigateur de chaque appareil</b>. Le PC et le téléphone ont chacun leur carnet : ils ne se synchronisent pas.</li>
+<li>Pour passer d'un appareil à l'autre : faites une <b>Sauvegarde totale (.zip)</b> sur le premier, envoyez le fichier (Drive, mail), puis <b>Restaurer une sauvegarde</b> sur le second. La sauvegarde contient prises, photos, zones, appâts, sorties sans prise, mesures d'eau et réglages.</li>
+<li>Faites une sauvegarde régulièrement, et avant d'effacer les données du navigateur ou de changer de téléphone. L'écran Réglages indique la date de la dernière.</li>
+<li>Le dépôt GitHub contient seulement l'appli, pas vos prises. Il est public : ne mettez pas de données personnelles dans les fichiers du dépôt.</li>
+</ul>
+</section>
+
+<section id="depannage"><h2>11. Dépannage et questions fréquentes</h2>
+<table>
+<tr><th>Problème</th><th>Solution</th></tr>
+<tr><td>Je ne vois pas la nouveauté après une mise à jour</td><td>Attendez 1 à 2 minutes après le « Commit », puis rechargez l'appli <b>deux fois</b>. Vérifiez sur GitHub que tous les fichiers sont bien là, avec les noms exacts.</td></tr>
+<tr><td>Le logo de l'onglet du navigateur est ancien</td><td>Le navigateur garde longtemps le favicon : fermez l'onglet, rouvrez, rechargez avec Ctrl + Maj + R ; sinon patientez.</td></tr>
+<tr><td>Le logo de l'écran d'accueil est ancien</td><td>Supprimez le raccourci et recréez-le depuis Chrome.</td></tr>
+<tr><td>Pas de météo ni de carte</td><td>Il faut une connexion. Ouvrez l'appli avec du réseau une fois, les dernières prévisions restent ensuite en mémoire.</td></tr>
+<tr><td>Mes zones n'apparaissent pas sur le téléphone</td><td>Restaurez une sauvegarde faite sur le PC (Réglages › Restaurer une sauvegarde).</td></tr>
+<tr><td>La carte est vide</td><td>La carte a besoin d'une connexion pour les fonds de carte. Les zones et les prises restent disponibles.</td></tr>
+<tr><td>Le vocal ne comprend pas la zone</td><td>Ajoutez des mots-clés à la zone (🏷️) ou choisissez la zone dans la liste.</td></tr>
+<tr><td>Les cases « zones » disent « pas assez de prises »</td><td>Peu de prises ont une zone. Indiquez-la à chaque prise ; l'appli la déduit du GPS si vous êtes sur place.</td></tr>
+<tr><td>La marée me semble décalée</td><td>C'est un indice. Comparez au raccourci « Marées La Grande-Motte » ou calibrez (Réglages).</td></tr>
+<tr><td>J'ai supprimé une prise par erreur</td><td>Restaurez votre dernière sauvegarde ZIP.</td></tr>
+</table>
+<p class="muted">Pour que l'appli reste utile : notez toutes vos sorties, même sans prise, avec la température de l'eau.</p>
+</section>
+
+<section id="versions"><h2>12. Historique des versions</h2>
+<table>
+<tr><th>Date</th><th>Nouveautés</th></tr>
+<tr><td>Décembre 2026 (v1)</td><td>Briefing en grille de 6 cases, jours jumeaux avec sorties sans prise et fiabilité, météo AROME, eau de mer, saison biologique, température de l'eau de l'étang en Session, compteurs maillés / non maillés, calibrage de la marée, icônes à trait fin, nouveau logo, mode d'emploi.</td></tr>
+</table>
+</section>
+</main>
+</body>
+</html>

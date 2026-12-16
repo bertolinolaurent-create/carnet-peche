@@ -6,15 +6,15 @@
 <title>Carnet de pêche</title>
 <meta name="theme-color" content="#0B1F3A">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 
 <header class="topbar">
-  <img id="logo" class="logo" src="icon.svg" alt="Logo">
+  <img id="logo" class="logo" src="icon.svg?v=2" alt="Logo">
   <h1 id="appName" class="app-name">Carnet de pêche</h1>
   <button id="themeBtn" class="icon-btn" aria-label="Basculer Jour / Nuit">☀️</button>
 </header>
@@ -177,6 +177,7 @@
       <div class="card"><h2>Identité</h2>
         <label>Nom de l'application<input id="setName" class="field" value="Carnet de pêche"></label>
         <label class="btn ghost filebtn">Changer le logo<input id="setLogo" type="file" accept="image/png,image/jpeg,image/svg+xml" hidden></label>
+        <button class="btn ghost" id="resetLogo" type="button">Revenir au logo d'origine</button>
       </div>
       <div class="card"><h2>Règles</h2>
         <div class="grid2">
@@ -192,6 +193,10 @@
         <label class="btn ghost filebtn">Choisir le fichier de mesures (.csv)<input id="calibFile" type="file" accept=".csv,.txt,text/csv" hidden></label>
         <div id="calibPreview" class="placeholder">Aucun fichier choisi.</div>
         <div class="row"><button class="btn" id="btnCalib" disabled>Calibrer</button><button class="btn ghost" id="btnCalibReset">Revenir au modèle d'origine</button></div>
+      </div>
+      <div class="card"><h2>Mode d'emploi</h2>
+        <p class="muted">Tout savoir sur l'appli, onglet par onglet. Disponible hors connexion.</p>
+        <div class="row"><a class="btn" href="aide.html">Ouvrir le mode d'emploi</a><a class="btn ghost" href="mode-emploi.pdf" target="_blank" rel="noopener">Version PDF</a></div>
       </div>
       <div class="card"><h2>Sauvegarde</h2>
         <div class="row"><button class="btn" id="btnExportXlsx">Export Excel</button><button class="btn" id="btnExportZip">Sauvegarde totale (.zip)</button><button class="btn ghost" id="btnShareBackup">Partager vers Drive</button></div>
@@ -213,7 +218,7 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="ui.js?v=2"></script>
+<script src="ui.js?v=3"></script>
 <script src="engine.js?v=15"></script>
 <script src="features.js?v=13"></script>
 </body>

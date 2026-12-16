@@ -67,6 +67,8 @@
     r.readAsDataURL(f);
   });
 
+  $('#resetLogo').addEventListener('click', () => { try { localStorage.removeItem('cp:logo'); } catch (e) {} logo.src = 'icon.svg?v=2'; if (CP.db) CP.db.cfgSet('logo', null); CP.toast('Logo d\'origine rétabli'); });
+
   // Strate du leurre : visible uniquement pour le loup
   const sp = $('#fSpecies'), strata = $('#lblStrata');
   const syncStrata = () => { strata.hidden = sp.value !== 'Loup'; };
