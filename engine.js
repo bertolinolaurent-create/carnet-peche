@@ -334,7 +334,7 @@ async function loadState() {
   S.params = deepMerge(DEFAULTS, await db.cfgGet('params', {}));
   S.zones = await db.cfgGet('zones', null) || ZONES_DEFAULT.map(z => Object.assign({}, z));
   S.catches = (await db.all('prises')).sort((a, b) => b.ts - a.ts);
-  S.cal = calibrateWeights(S.catches); S.active = await db.cfgGet('activeSession', null);
+  S.cal = calibrateWeights(S.catches); S.active = await db.cfgGet('activeSession', null); S.extras = await db.cfgGet('extras', {});
   const fc = await db.cfgGet('meteo:forecast', null); if (fc) { S.forecast = fc.rows; S.fetched = fc.fetched; }
 }
 
@@ -470,8 +470,8 @@ async function saveCatch() {
 function renderJournal() {
   const box = $('#journalList'); if (!box) return; if (!S.catches.length) { box.className = 'placeholder'; box.textContent = 'Aucune prise enregistrée.'; return; }
   box.className = ''; const zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
-  box.innerHTML = S.catches.slice(0, 200).map(c => '<div class="item"><b>' + esc(c.species) + ' ' + c.size + ' cm</b> · ' + esc(category(c.species, c.size, S.params)) + (c.weight ? ' · ' + (c.weightEst ? '≈ ' : '') + c.weight.toFixed(2).replace('.', ',') + ' kg' : '') +
-    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(c.strata) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">✕</button></div>').join('');
+  box.innerHTML = S.catches.slice(0, 300).map(c => '<div class="item"><b>' + esc(c.species) + ' ' + c.size + ' cm</b> · ' + esc(category(c.species, c.size, S.params)) + (c.weight ? ' · ' + (c.weightEst ? '≈ ' : '') + c.weight.toFixed(2).replace('.', ',') + ' kg' : '') +
+    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(c.strata) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">✕</button></div>').join('') + (S.catches.length > 300 ? '<p class="muted">' + S.catches.length + ' prises au total : les 300 plus récentes sont affichées.</p>' : '');
 }
 function aggregate(year) {
   const wp = weightParams(), r = { Loup: { n: 0, len: 0, kg: 0, est: false }, Daurade: { n: 0, len: 0, kg: 0, est: false } }, strata = { surface: 0, artist: 0, souple: 0 };
@@ -479,11 +479,16 @@ function aggregate(year) {
     const w = c.weight > 0 ? c.weight : estWeightKg(c.species, c.size, wp); if (w) { a.kg += w; if (!(c.weight > 0) || c.weightEst) a.est = true; } if (c.species === 'Loup' && strata[c.strata] != null) strata[c.strata]++; });
   return { r, strata };
 }
+function seicheLine(y) {
+  const sc = (S.extras && S.extras.seiches) || {}, n = y === 'Total' ? Object.keys(sc).reduce((t, k) => t + sc[k], 0) : sc[y];
+  return n ? '<div class="item"><b>Seiches</b> : ' + n + ' <small class="muted">(total annuel déclaré, sans tailles)</small></div>' : '';
+}
 function renderRecords() {
   const y = $('#yearSel') ? $('#yearSel').value : 'Total', A = aggregate(y), f = (v) => v.toFixed(2).replace('.', ',');
-  $('#cumulBox').className = ''; $('#cumulBox').innerHTML = ['Loup', 'Daurade'].map(sp => { const a = A.r[sp]; return '<div class="item"><b>' + sp + '</b> : ' + a.n + ' · ' + f(a.len) + ' m cumulés · ' + (a.est ? '≈ ' : '') + f(a.kg) + ' kg</div>'; }).join('') + '<p class="muted">≈ : poids en partie estimé (W = a·L^b). Les totaux Excel 2022–2026 apparaîtront après l\'import des prises.</p>';
+  $('#cumulBox').className = ''; $('#cumulBox').innerHTML = ['Loup', 'Daurade'].map(sp => { const a = A.r[sp]; return '<div class="item"><b>' + sp + '</b> : ' + a.n + ' · ' + f(a.len) + ' m cumulés · ' + (a.est ? '≈ ' : '') + f(a.kg) + ' kg</div>'; }).join('') + seicheLine(y) + '<p class="muted">≈ : poids en partie estimé (W = a·L^b). Les totaux Excel 2022–2026 apparaîtront après l\'import des prises.</p>';
   const sb = $('#strataBox'); sb.className = ''; sb.innerHTML = '<ul class="kv"><li>Surface : <b>' + A.strata.surface + '</b></li><li>Artist / poisson nageur : <b>' + A.strata.artist + '</b></li><li>Souple (fond) : <b>' + A.strata.souple + '</b></li></ul>';
-  const recs = RECORDS_SEED.map(r => ({ species: r.species, size: r.size, weight: r.weight, date: r.date, note: r.note })).concat(S.catches.filter(c => c.species === 'Loup' || c.species === 'Daurade').map(c => ({ species: c.species, size: c.size, weight: c.weight, date: c.date, note: '' })));
+  const seen = new Set(), recs = S.catches.filter(c => c.species === 'Loup' || c.species === 'Daurade').map(c => ({ species: c.species, size: c.size, weight: c.weight, date: c.date, note: c.notes && c.imported ? c.notes.replace('Lieu : ', '') : '' }))
+    .concat(RECORDS_SEED.map(r => ({ species: r.species, size: r.size, weight: r.weight, date: r.date, note: r.note }))).filter(r => { const k = r.species + '|' + r.size + '|' + r.date; if (seen.has(k)) return false; seen.add(k); return true; });
   const top = sp => recs.filter(r => r.species === sp).sort((a, b) => b.size - a.size).slice(0, 3);
   const rb = $('#recordsBox'); rb.className = ''; rb.innerHTML = ['Loup', 'Daurade'].map(sp => '<b>' + sp + '</b><ul class="kv">' + top(sp).map(r => '<li>' + r.size + ' cm' + (r.weight ? ' (' + String(r.weight).replace('.', ',') + ' kg)' : '') + ' · ' + fmtDateFr(r.date) + (r.note ? ' · ' + esc(r.note) : '') + '</li>').join('') + '</ul>').join('');
 }
@@ -502,6 +507,34 @@ async function enrich() {
     }
   } catch (e) { st.textContent = 'Interrompu (' + done + ' complétées). Reconnectez-vous puis relancez.'; return; }
   st.textContent = 'Terminé : ' + done + ' prises complétées.'; renderAll();
+}
+
+/* ---- Import de l'historique (JSON préparé à partir de vos Excel) ---- */
+async function importPrises(data) {
+  const list = (data && data.catches) || []; if (!list.length) throw new Error('fichier vide');
+  const have = {}; S.catches.forEach(c => { const k = c.date + '|' + c.species + '|' + c.size; have[k] = (have[k] || 0) + 1; });
+  let added = 0, dup = 0;
+  for (const r of list) {
+    const k = r.date + '|' + r.species + '|' + r.size; if (have[k] > 0) { have[k]--; dup++; continue; }
+    const ts = catchTs(r.date, null);
+    const rec = { ts, date: r.date, hhmm: '', hourEst: true, species: r.species, size: r.size, weight: r.weight > 0 ? r.weight : null, weightEst: false, zone: r.zone || null, zoneNote: '',
+      strata: r.strata || '', water: null, wpt: '', current: '', notes: r.lieu ? 'Lieu : ' + r.lieu : '', sessionId: null, meteo: null, moonAge: moonInfo(ts).age, imported: true };
+    rec.id = await db.put('prises', rec); S.catches.push(rec); added++;
+  }
+  S.catches.sort((a, b) => b.ts - a.ts); S.cal = calibrateWeights(S.catches);
+  if (data.extras && data.extras.seiches) { S.extras = S.extras || {}; S.extras.seiches = Object.assign({}, S.extras.seiches, data.extras.seiches); await db.cfgSet('extras', S.extras); }
+  return { added, dup };
+}
+function buildImportCard() {
+  const host = $('.subview[data-sub="import"]'); if (!host || $('#histCard')) return;
+  const c = document.createElement('div'); c.className = 'card'; c.id = 'histCard';
+  c.innerHTML = '<h2>Historique 2022–2026</h2><p class="muted" id="histStatus"></p><div class="row"><button class="btn" id="btnLoadHist">Charger mes prises 2022–2026</button><label class="btn ghost filebtn">Choisir un fichier .json<input id="histFile" type="file" accept=".json,application/json" hidden></label></div><p class="muted">Les prises déjà présentes (même date, espèce et taille) ne sont jamais ajoutées deux fois.</p>';
+  host.insertBefore(c, host.firstChild);
+  const st = $('#histStatus'), upd = () => { const n = S.catches.filter(x => x.imported).length; st.textContent = n ? n + ' prises importées dans le carnet.' : 'Aucune prise importée pour l\'instant.'; };
+  const run = async data => { try { st.textContent = 'Import en cours…'; const r = await importPrises(data); upd(); renderAll(); toast(r.added + ' prises ajoutées' + (r.dup ? ', ' + r.dup + ' déjà présentes' : '')); if (r.added && navigator.onLine) enrich(); } catch (e) { st.textContent = 'Import impossible : ' + e.message; } };
+  $('#btnLoadHist').addEventListener('click', async () => { try { const r = await fetch('prises-2022-2026.json?v=1'); if (!r.ok) throw new Error('fichier prises-2022-2026.json absent du dépôt'); await run(await r.json()); } catch (e) { st.textContent = 'Import impossible : ' + e.message; } });
+  $('#histFile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; try { await run(JSON.parse(await f.text())); } catch (er) { st.textContent = 'Fichier illisible : ' + er.message; } e.target.value = ''; });
+  upd();
 }
 
 /* ---- Réglages avancés ---- */
@@ -550,7 +583,7 @@ async function init() {
   ['theme', 'name', 'logo'].forEach(async k => { try { const v = localStorage.getItem('cp:' + k); if (v != null && (await db.cfgGet(k, null)) == null) await db.cfgSet(k, v); } catch (e) {} });   // copie du thème/nom/logo vers IndexedDB
   await loadState(); S.fiche = await db.cfgGet('fiche', null);
   $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade;
-  bind(); buildSettings(); renderAll();
+  bind(); buildSettings(); buildImportCard(); renderAll();
   if (S.active) { startWatch(); tickStart(); }
   refreshForecast().then(renderBriefing); toast('Bloc 2 chargé ✓');
   root.CP = root.CP || {}; root.CP.db = db; root.CP.core = Core; root.CP.state = S; root.CP.addCatch = addCatch; root.CP.renderAll = renderAll; root.CP.reload = async () => { await loadState(); renderAll(); };
