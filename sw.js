@@ -2,10 +2,10 @@
    - Fichiers de l'appli : réseau d'abord (mises à jour immédiates), copie locale si pas de réseau.
    - Tuiles de carte déjà vues : conservées (500 maximum, les plus anciennes sortent en premier).
    - Météo et autres : jamais interceptées. */
-const VERSION = 'carnet-v21';
+const VERSION = 'carnet-v22';
 const TILES = 'carnet-tuiles';
 const MAX_TILES = 500;
-const SHELL = ['./', 'index.html', 'style.css?v=19', 'ui.js?v=2', 'engine.js?v=15', 'features.js?v=13', 'leaflet.js', 'leaflet.css', 'xlsx.full.min.js', 'jszip.min.js', 'manifest.webmanifest', 'icon.svg'];
+const SHELL = ['./', 'index.html', 'style.css?v=19', 'ui.js?v=2', 'engine.js?v=15', 'features.js?v=13', 'leaflet.js', 'leaflet.css', 'xlsx.full.min.js', 'jszip.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon.svg'];
 const TILE_HOSTS = ['server.arcgisonline.com', 'tile.openstreetmap.org', 'a.tile.openstreetmap.org', 'b.tile.openstreetmap.org', 'c.tile.openstreetmap.org'];
 
 self.addEventListener('install', e => {
