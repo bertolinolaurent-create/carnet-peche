@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 
@@ -26,12 +26,15 @@
     <nav class="subtabs" data-group="briefing"><button class="active" data-sub="demain">📅 Demain</button><button data-sub="today">☀️ Aujourd'hui</button></nav>
     <div class="subview active" data-sub="demain">
       <div class="daybanner tomorrow" id="banTomorrow">📅 PRÉVISIONS DE DEMAIN</div>
+      <div class="bgrid" id="grid"></div>
+      <div class="card"><h2>🌿 Saison biologique</h2><div id="seasonBox" class="placeholder">—</div></div>
     <div class="card" id="fiche-j1">
       <h2><svg class="rodicon" viewBox="0 0 64 66" width="30" height="30" aria-hidden="true" style="vertical-align:-7px;margin-right:6px"><path d="M6 58 L38 6" stroke="#06b6d4" stroke-width="4" stroke-linecap="round" fill="none"/><circle cx="16" cy="44" r="5" fill="none" stroke="#06b6d4" stroke-width="3"/><path d="M38 6 Q54 4 54 22 L54 33" stroke="#94a3b8" stroke-width="2" fill="none"/><ellipse cx="54" cy="45" rx="6" ry="11" fill="#fbbf24"/><path d="M54 55 L47 64 L61 64 Z" fill="#f59e0b"/><circle cx="52" cy="40" r="1.6" fill="#0f2447"/></svg>Tactique demain</h2>
       <p class="muted" id="fiche-status">Aucune fiche générée. Disponible chaque jour à 17h00.</p>
       <div class="row"><button class="btn" id="btnGenFiche">Générer la fiche J+1</button><button class="btn ghost" id="btnShareFiche">Partager</button></div>
     </div>
-    <div class="card"><h2>Marées &amp; courants du Grau (demain)</h2><div id="tideChart" class="placeholder">Courbe (indice estimé)</div><ul class="kv" id="tideTimes"></ul></div>
+    <div class="card"><h2>Marées &amp; courants du Grau (indice, demain)</h2><div id="tideChart" class="placeholder">Courbe (indice estimé)</div><ul class="kv" id="tideTimes"></ul></div>
+    <div class="card"><h2>🌊 Eau de mer (demain)</h2><div id="waterBox" class="placeholder">—</div></div>
     <div class="card"><h2>Phase lunaire (demain)</h2><div id="moonBox" class="placeholder">—</div></div>
     <div class="card"><h2>Pics d'activité (demain)</h2><div id="peaksBox" class="placeholder">—</div></div>
     <div class="card"><h2>Jours jumeaux</h2><p class="muted">Les sorties passées qui ressemblent à demain</p><div id="similarBox" class="placeholder">—</div></div>
@@ -47,8 +50,11 @@
     </div>
     <div class="subview" data-sub="today">
       <div class="daybanner today" id="banToday">☀️ CONDITIONS D'AUJOURD'HUI</div>
+      <div class="bgrid" id="gridT"></div>
+      <div class="card"><h2>🌿 Saison biologique</h2><div id="seasonBoxT" class="placeholder">—</div></div>
       <div class="card"><h2>Récap du jour</h2><div id="todayBody" class="placeholder">—</div><div class="row"><button class="btn" id="btnRefreshToday">Actualiser</button></div></div>
-      <div class="card"><h2>Marées &amp; courants du Grau (aujourd'hui)</h2><div id="tideChartT" class="placeholder">—</div><ul class="kv" id="tideTimesT"></ul></div>
+      <div class="card"><h2>Marées &amp; courants du Grau (indice, aujourd'hui)</h2><div id="tideChartT" class="placeholder">—</div><ul class="kv" id="tideTimesT"></ul></div>
+      <div class="card"><h2>🌊 Eau de mer (aujourd'hui)</h2><div id="waterBoxT" class="placeholder">—</div></div>
       <div class="card"><h2>Phase lunaire (aujourd'hui)</h2><div id="moonBoxT" class="placeholder">—</div></div>
       <div class="card"><h2>Pics d'activité (aujourd'hui)</h2><div id="peaksBoxT" class="placeholder">—</div></div>
       <div class="card"><h2>Jours jumeaux d'aujourd'hui</h2><div id="similarBoxT" class="placeholder">—</div></div>
@@ -66,6 +72,10 @@
 
   <!-- 2. SESSION -->
   <section id="tab-session" class="view">
+    <div class="card"><details><summary><b>🎣 Ajouter une sortie sans prise (passée)</b></summary>
+      <p class="muted">Les sorties à zéro poisson rendent « Jours jumeaux » plus honnête. Une session terminée sans prise est ajoutée automatiquement.</p>
+      <div class="grid2"><label>Date<input id="blDate" class="field" type="date"></label><label>Heure<input id="blTime" class="field" type="time" value="08:00"></label></div>
+      <div class="row"><button class="btn" id="btnAddBlank">Ajouter la sortie sans prise</button></div></details></div>
     <div class="card">
       <h2>Session</h2>
       <div class="timer" id="chrono">00:00:00</div>
@@ -171,6 +181,14 @@
         </div>
         <p class="muted">Vérifiez les mailles auprès de la DDTM / Affaires maritimes.</p>
       </div>
+      <div class="card"><h2>🌊 Calibrage de la marée</h2>
+        <p class="muted" id="calibState">Modèle non calibré.</p>
+        <p class="muted">Importez un fichier de mesures du marégraphe de <b>Port-Camargue</b> (site data.shom.fr, REFMAR, station 804) : 1 à 3 mois de données horaires. L'appli ajuste le modèle sur ces mesures (connexion requise pour la pression).</p>
+        <label>Heures du fichier<select id="calibTz" class="field"><option value="utc">UTC (recommandé pour REFMAR)</option><option value="local">Heure locale (Paris)</option></select></label>
+        <label class="btn ghost filebtn">Choisir le fichier de mesures (.csv)<input id="calibFile" type="file" accept=".csv,.txt,text/csv" hidden></label>
+        <div id="calibPreview" class="placeholder">Aucun fichier choisi.</div>
+        <div class="row"><button class="btn" id="btnCalib" disabled>Calibrer</button><button class="btn ghost" id="btnCalibReset">Revenir au modèle d'origine</button></div>
+      </div>
       <div class="card"><h2>Sauvegarde</h2>
         <div class="row"><button class="btn" id="btnExportXlsx">Export Excel</button><button class="btn" id="btnExportZip">Sauvegarde totale (.zip)</button><button class="btn ghost" id="btnShareBackup">Partager vers Drive</button></div>
         <p class="muted" id="backupStatus">Aucune sauvegarde.</p><div class="row"><label class="btn ghost filebtn">Restaurer une sauvegarde (.zip)<input id="restoreInput" type="file" accept=".zip,application/zip" hidden></label></div>
@@ -192,7 +210,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=2"></script>
-<script src="engine.js?v=9"></script>
-<script src="features.js?v=9"></script>
+<script src="engine.js?v=11"></script>
+<script src="features.js?v=11"></script>
 </body>
 </html>

@@ -258,8 +258,8 @@ function setupPhotos() {
    ===================================================================== */
 const SAFETY_RULE = { violet: 'ponton', turquoise: 'vidourle', 'bleu-mer': 'espiguette' };
 const LV = { green: '🟢', orange: '🟠', red: '🔴' };
-function zoneScores() {
-  const st = S(), sim = CP.similar(15), good = sim.list.filter(x => x.score >= 0.4); let src, basis;
+function zoneScores(key) {
+  const st = S(), sim = CP.similar(15, key), good = sim.list.filter(x => x.score >= 0.4); let src, basis;
   if (sim.hasMeteo && good.length >= 3) { src = good.flatMap(x => x.catches.map(c => [c, x.score])); basis = good.length + ' journées aux conditions proches'; } else { src = st.catches.map(c => [c, 1]); basis = 'tout votre historique (pas assez de météo comparable)'; }
   const v = {}; src.forEach(([c, w]) => { if (!c.zone) return; const m = CP.core.isMaille(c, st.params), big = (c.species === 'Loup' && c.size >= 45) || (c.species === 'Daurade' && c.size >= 30); v[c.zone] = (v[c.zone] || 0) + w * (m ? 1 : 0.3) * (big ? 1.5 : 1); });
   const mx = Math.max(0, ...Object.values(v)), stars = {}; Object.keys(v).forEach(z => { stars[z] = Math.max(1, Math.ceil(5 * v[z] / mx)); }); return { stars, basis };
@@ -350,7 +350,7 @@ function setupMap() {
     else if (b.dataset.act === 'delzone') { if (confirm('Supprimer la zone « ' + z.name + ' » ? Les prises déjà classées gardent leur zone.')) await CP.saveZones(S().zones.filter(q => q.id !== id)); }
   });
   list.addEventListener('change', async e => { const li = e.target.closest('[data-kwfor]'); if (!li) return; const kw = e.target.value.split(',').map(x => x.trim()).filter(Boolean); await CP.saveZones(S().zones.map(z => z.id === li.dataset.kwfor ? Object.assign({}, z, { kw }) : z)); toast('Mots-clés enregistrés'); });
-  CP.zonesUI = renderZones; CP.onRender.push(() => { renderZones(); drawMap(); });
+  CP.zonesUI = renderZones; CP.zoneScores = zoneScores; CP.onRender.push(() => { renderZones(); drawMap(); });
 }
 
 /* =====================================================================
@@ -444,7 +444,7 @@ async function buildXlsx() {
 async function buildZip() {
   await loadScript('jszip.min.js'); const st = S(), z = new JSZip(), photos = await CP.db.all('photos'), sessions = await CP.db.all('sessions');
   z.file('prises.json', JSON.stringify(st.catches)); z.file('sessions.json', JSON.stringify(sessions));
-  z.file('config.json', JSON.stringify({ version: 1, saved: new Date().toISOString(), params: st.params, zones: st.zones, extras: st.extras || {}, fiche: st.fiche || null, baits: await CP.db.cfgGet('baits', []) }));
+  z.file('config.json', JSON.stringify({ version: 1, saved: new Date().toISOString(), params: st.params, zones: st.zones, extras: st.extras || {}, fiche: st.fiche || null, blanks: st.blanks || [], baits: await CP.db.cfgGet('baits', []) }));
   const idx = []; photos.forEach(p => { z.file('photos/' + p.id + '.jpg', p.blob); idx.push({ id: p.id, ts: p.ts, w: p.w, h: p.h }); }); z.file('photos.json', JSON.stringify(idx));
   z.file('prises.xlsx', await buildXlsx());
   return z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
@@ -470,7 +470,7 @@ function setupBackup() {
       for (const s of ['prises', 'sessions', 'photos']) await CP.db.clear(s);
       for (const c of pr) await CP.db.put('prises', c); for (const s of ses) await CP.db.put('sessions', s);
       for (const p of idx) { const fl = z.file('photos/' + p.id + '.jpg'); if (fl) await CP.db.put('photos', { id: p.id, ts: p.ts, w: p.w, h: p.h, blob: await fl.async('blob') }); }
-      if (cfg.params) await CP.db.cfgSet('params', cfg.params); if (cfg.zones) await CP.db.cfgSet('zones', cfg.zones); if (cfg.extras) await CP.db.cfgSet('extras', cfg.extras); if (cfg.baits) await CP.db.cfgSet('baits', cfg.baits);
+      if (cfg.params) await CP.db.cfgSet('params', cfg.params); if (cfg.zones) await CP.db.cfgSet('zones', cfg.zones); if (cfg.extras) await CP.db.cfgSet('extras', cfg.extras); if (cfg.blanks) { await CP.db.cfgSet('blanks', cfg.blanks); } if (cfg.baits) await CP.db.cfgSet('baits', cfg.baits);
       await CP.reload(); await markSaved('restaurée'); toast('Sauvegarde restaurée : ' + pr.length + ' prises');
     } catch (er) { toast('Restauration impossible : ' + er.message); }
   });
@@ -490,7 +490,7 @@ function condAt(ts) {
   const ex = C.findExtrema(C.levelSeries(ts - 14 * 3600000, ts + 14 * 3600000, 10, tp, rows)), prev = ex.filter(e => e.t <= ts).pop(), next = ex.find(e => e.t > ts); let phase = null;
   if (prev && next) { if (Math.min(ts - prev.t, next.t - ts) <= 3600000) { const e = ts - prev.t <= next.t - ts ? prev : next; phase = e.type === 'low' ? 'Marée basse' : 'Marée haute'; } else phase = prev.type === 'low' ? 'Marée montante' : 'Marée descendante'; }
   const m = C.meteoAt(rows, ts), mo = C.moonInfo(ts), t = mo.tide || '';
-  return { phase, hour: C.parisParts(ts).h, month: C.parisParts(ts).m, wind: m ? Math.round(m.wind) : null, gust: m ? Math.round(m.gust) : null, dir: m ? m.dir : null, press: m ? Math.round(m.press) : null, temp: m ? Math.round(m.temp * 10) / 10 : null, moon: /vives/i.test(t) ? 'Vives-eaux' : /mortes/i.test(t) ? 'Mortes-eaux' : 'Entre les deux', moonAge: mo.age };
+  return { phase, hour: C.parisParts(ts).h, month: C.parisParts(ts).m, wind: m ? Math.round(m.wind) : null, gust: m ? Math.round(m.gust) : null, dir: m ? m.dir : null, press: m ? Math.round(m.press) : null, temp: m ? Math.round(m.temp * 10) / 10 : null, moon: /vives/i.test(t) ? 'Vives-eaux' : /mortes/i.test(t) ? 'Mortes-eaux' : 'Entre les deux', moonAge: mo.age, sea: C.seaAt(st.marine, ts) };
 }
 const FACTORS = [
   ['Marée', c => c.phase], ['Moment de la journée', c => c.hour < 9 ? 'Tôt le matin (avant 9h)' : c.hour < 12 ? 'Matinée (9h–12h)' : c.hour < 17 ? 'Après-midi (12h–17h)' : 'Soir (après 17h)'],
@@ -551,7 +551,43 @@ function initBaits() {
 function init() { initBaits();
   setupVoice(); setupPhotos(); setupMap(); setupImport(); setupBackup();
   $('#gpxInput').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await importGpx(f); } catch (er) { $('#gpxReport').textContent = 'Import GPX impossible : ' + er.message; } });
-  renderZones();
+  renderZones(); initCalib(); initBlanks();
+}
+
+/* ===== Sorties sans prise passées + calibrage de la marée ===== */
+function parisOffsetMs(utcMs) { const p = CP.core.parisParts(utcMs); return (((p.h - new Date(utcMs).getUTCHours()) + 36) % 24 - 12) * 3600000; }
+function parseTideCsv(text, tz) {
+  const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim()), out = [];
+  for (const l of lines) {
+    const dm = l.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?(Z)?|(\d{2})\/(\d{2})\/(\d{4})[ T](\d{2}):(\d{2})/);
+    if (!dm) continue; let y, mo, d, h, mi;
+    if (dm[1]) { y = +dm[1]; mo = +dm[2]; d = +dm[3]; h = +dm[4]; mi = +dm[5]; } else { d = +dm[7]; mo = +dm[8]; y = +dm[9]; h = +dm[10]; mi = +dm[11]; }
+    let ms = Date.UTC(y, mo - 1, d, h, mi); if (tz === 'local' && !dm[6]) ms -= parisOffsetMs(ms);
+    const tail = l.slice(l.indexOf(dm[0]) + dm[0].length).replace(/^[\sZ]+/, ''), sep = /[;\t]/.test(tail) ? /[;\t]/ : /,/, rest = tail.split(sep).map(s => parseFloat(s.trim().replace(',', '.'))).filter(v => isFinite(v));
+    if (!rest.length) continue; out.push({ t: ms, v: rest[0] });
+  }
+  if (out.length > 5) { const vs = out.map(o => o.v), span = Math.max.apply(null, vs) - Math.min.apply(null, vs), k = span < 5 ? 100 : 1; return out.map(o => ({ t: o.t, cm: o.v * k })); }   // étendue < 5 : mètres -> cm
+  return [];
+}
+let calibData = [];
+function initCalib() {
+  if (!$('#calibFile')) return; const refresh = () => { const tp = CP.state.params.tide, ci = tp.calibInfo; $('#calibState').innerHTML = tp.calibrated && ci ? '✅ Modèle calibré sur ' + Math.round((ci.to - ci.from) / 86400000) + ' jours de mesures (' + new Date(ci.from).toLocaleDateString('fr-FR') + ' → ' + new Date(ci.to).toLocaleDateString('fr-FR') + '), écart moyen ' + ci.rms.toFixed(1).replace('.', ',') + ' cm (avant : ' + ci.rms0.toFixed(1).replace('.', ',') + ' cm).' : '⚠️ Modèle non calibré (valeurs par défaut).'; }; refresh(); CP.onRender.push(refresh);
+  const read = async () => { const f = $('#calibFile').files[0]; if (!f) return; calibData = parseTideCsv(await f.text(), $('#calibTz').value); $('#btnCalib').disabled = calibData.length < 240; $('#calibPreview').textContent = calibData.length ? calibData.length + ' mesures lues, du ' + new Date(calibData[0].t).toLocaleDateString('fr-FR') + ' au ' + new Date(calibData[calibData.length - 1].t).toLocaleDateString('fr-FR') + (calibData.length < 240 ? ' : trop peu (minimum 10 jours).' : '.') : 'Fichier non reconnu : il faut une colonne date/heure puis une colonne hauteur (m ou cm).'; };
+  $('#calibFile').addEventListener('change', read); $('#calibTz').addEventListener('change', read);
+  $('#btnCalib').addEventListener('click', async () => {
+    const C = CP.core, st = CP.state; $('#btnCalib').disabled = true; $('#calibPreview').textContent = 'Calcul en cours…';
+    let press = []; try { const rows = await C.fetchArchive(st.params.lat, st.params.lon, C.dateKey(calibData[0].t), C.dateKey(calibData[calibData.length - 1].t)); press = rows.map(r => ({ t: r.t, press: r.press })); } catch (e) { /* sans pression */ }
+    const r = C.fitTide(calibData, press, st.params.tide);
+    if (!r.ok) { $('#calibPreview').textContent = r.reason; $('#btnCalib').disabled = false; return; }
+    if (r.rms > r.rms0 * 0.9) { $('#calibPreview').textContent = 'Le calibrage n\'améliore pas l\'écart (' + r.rms.toFixed(1) + ' cm contre ' + r.rms0.toFixed(1) + ' cm) : modèle conservé.'; $('#btnCalib').disabled = false; return; }
+    Object.assign(st.params.tide, { amp: r.amp, lag: r.lag, baro: r.baro, calibrated: true, calibInfo: { n: r.n, from: r.from, to: r.to, rms: r.rms, rms0: r.rms0, usedPressure: r.usedPressure } });
+    await CP.db.cfgSet('params', st.params); $('#calibPreview').textContent = 'Calibrage enregistré' + (r.usedPressure ? '' : ' (sans correction de pression : connexion absente)') + '.'; refresh(); CP.renderAll && CP.renderAll(); CP.toast && CP.toast('Marée calibrée');
+  });
+  $('#btnCalibReset').addEventListener('click', async () => { const st = CP.state, d = CP.core.DEFAULTS.tide; Object.assign(st.params.tide, { amp: { ...d.amp }, lag: { ...d.lag }, baro: d.baro, calibrated: false, calibInfo: null }); await CP.db.cfgSet('params', st.params); refresh(); CP.renderAll && CP.renderAll(); });
+}
+function initBlanks() {
+  const b = $('#btnAddBlank'); if (!b) return; $('#blDate').value = CP.core.dateKey(Date.now() - 86400000);
+  b.addEventListener('click', async () => { const d = $('#blDate').value, h = ($('#blTime').value || '08:00').split(':'); if (!d) return; const ts = CP.core.dayStartMs(d) + (+h[0]) * 3600000 + (+h[1]) * 60000; const ok = await CP.addBlank(ts); CP.toast && CP.toast(ok ? 'Sortie sans prise ajoutée' : 'Ce jour a déjà une prise ou une sortie'); if (ok && CP.enrich) CP.enrich(); });
 }
 if (CP.ready) init(); else document.addEventListener('cp:ready', init, { once: true });
 })(typeof window !== 'undefined' ? window : globalThis);
