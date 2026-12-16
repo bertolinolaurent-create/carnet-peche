@@ -176,3 +176,13 @@ details.sim summary::-webkit-details-marker{display:none}
 .tl svg{vertical-align:-3px}.second svg{vertical-align:-3px}
 
 .waterrow{display:flex;gap:8px;align-items:flex-end;margin:0 0 4px}.waterrow label{flex:1}.waterrow .btn{min-height:46px}
+
+.scount{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sc{border-radius:16px;padding:10px 6px;text-align:center;border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px}
+.sc b{font-size:2.8rem;line-height:1;font-weight:700}.sc span{font-size:.8rem;color:var(--muted)}
+.sc-m{background:rgba(22,163,74,.16);border-color:#16a34a}.sc-n{background:rgba(245,158,11,.16);border-color:#d97706}.sc-one{grid-column:1/-1;background:var(--surface);border-color:var(--line)}
+.btn svg,.item svg{vertical-align:-3px}
+
+.tabbar button span svg{display:block}
+.subtabs button svg{vertical-align:-4px}
+.subtabs[data-group=carnet]{gap:6px}.subtabs[data-group=carnet] button{padding-left:10px;padding-right:10px;font-size:.88rem;white-space:nowrap}.subtabs[data-group=carnet] button svg{width:16px;height:16px;margin-right:4px!important}

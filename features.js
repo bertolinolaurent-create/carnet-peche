@@ -229,14 +229,14 @@ async function openViewer(photoId) {
 async function renderAlbum() {
   const g = $('#albumGrid'); if (!g || !CP.db) return; _urls.forEach(u => URL.revokeObjectURL(u)); _urls = [];
   const ps = (await CP.db.all('photos')).sort((a, b) => b.ts - a.ts);
-  if (!ps.length) { g.className = ''; g.innerHTML = '<p class="muted">Aucune photo. Ajoutez-en avec « 📷 Photo » sur une prise, ou le bouton 📷 du journal.</p>'; return; }
+  if (!ps.length) { g.className = ''; g.innerHTML = '<p class="muted">Aucune photo. Ajoutez-en avec le bouton Photo d\'une prise, ou l\'icône appareil photo du journal.</p>'; return; }
   g.className = 'album'; g.innerHTML = ps.map(p => { const url = URL.createObjectURL(p.blob); _urls.push(url); const c = S().catches.find(x => x.photoId === p.id); return '<button class="ph" data-ph="' + p.id + '" aria-label="Voir la photo"><img src="' + url + '" alt=""><span>' + (c ? esc(c.species) + ' ' + c.size + ' cm' : '') + '</span></button>'; }).join('');
 }
 function setupPhotos() {
   $('#fPhoto').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return; try {
       if (pendingPhoto != null) await removePhotoById(pendingPhoto); const r = await storePhoto(f); pendingPhoto = r.id;
-      $('#photoPrev').innerHTML = '📷 Photo prête (' + Math.round(r.size / 1024) + ' Ko) · <button class="btn ghost small" id="btnPhotoDrop">retirer</button>';
+      $('#photoPrev').innerHTML = CP.ico('camera', 18) + ' Photo prête (' + Math.round(r.size / 1024) + ' Ko) · <button class="btn ghost small" id="btnPhotoDrop">retirer</button>';
       $('#btnPhotoDrop').addEventListener('click', async () => { await removePhotoById(pendingPhoto); pendingPhoto = null; $('#photoPrev').innerHTML = ''; });
     } catch (er) { toast('Photo impossible : ' + er.message); } e.target.value = '';
   });

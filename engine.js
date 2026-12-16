@@ -467,6 +467,7 @@ const IC = {
   walker: '<circle cx="9" cy="4.5" r="1.8"/><path d="M9 8v5l-2.5 6M9 13l2.5 6M9 9.5l4 2M13 11.5L21 4M21 4v7"/><circle cx="21" cy="12.5" r=".9"/>',
   kayak: '<circle cx="12" cy="5.5" r="1.8"/><path d="M12 7.5v3.5M2.5 16c5 3 14 3 19 0-5-3-14-3-19 0zM6 9.5l12 5.5"/>',
   fish: '<path d="M3 12c3.5-5 10-6 14-2.5L21 7v10l-4-2.5C13 18 6.5 17 3 12z"/><circle cx="8.5" cy="11" r=".6"/>',
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>', camera: '<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/>', image: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-4 4 3 3-2 4 3"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   therm: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v6"/>', moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
   ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>'
 };
@@ -567,7 +568,16 @@ function getPosition() { return new Promise(res => { if (!navigator.geolocation)
 /* ---- Session ---- */
 const fmtChrono = ms => { const s = Math.floor(ms / 1000); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)) + ':' + pad(s % 60); };
 function sessionCatches() { return S.active ? S.catches.filter(c => c.sessionId === S.active.id) : []; }
+function sessCount() {
+  const box = $('#sessCount'); if (!box) return; const sp = $('#fSpecies').value, act = !!S.active, td = dateKey(Date.now());
+  const list = (act ? sessionCatches() : S.catches.filter(c => c.date === td)).filter(c => c.species === sp);
+  $('#scTitle').textContent = sp + ' · ' + (act ? 'cette session' : "aujourd'hui (pas de session en cours)");
+  if (sp === 'Seiche') { box.innerHTML = '<div class="sc sc-n sc-one"><b>' + list.length + '</b><span>prise' + (list.length > 1 ? 's' : '') + '</span></div>'; return; }
+  const m = list.filter(c => isMaille(c, S.params)).length, ml = S.params.maille[sp === 'Loup' ? 'loup' : 'daurade'];
+  box.innerHTML = '<div class="sc sc-m"><b>' + m + '</b><span>maillé' + (m > 1 ? 's' : '') + ' (≥ ' + ml + ' cm)</span></div><div class="sc sc-n"><b>' + (list.length - m) + '</b><span>non maillé' + (list.length - m > 1 ? 's' : '') + '</span></div>';
+}
 function renderSession() {
+  sessCount();
   const a = S.active; $('#btnEnd').hidden = !a; $('#btnStartKayak').hidden = !!a; $('#btnStartFoot').hidden = !!a;
   $('#chrono').textContent = a ? fmtChrono(Date.now() - a.start) : '00:00:00';
   $('#distKm').textContent = (a ? a.dist : 0).toFixed(2).replace('.', ','); $('#distSteps').textContent = a ? Math.round(a.dist * 1320) : 0;
@@ -633,12 +643,12 @@ function renderJournal() {
   const box = $('#journalList'); if (!box) return;
   const yr = String(new Date().getFullYear()), d0 = yr + '-03-01', d1 = yr + '-12-31';
   const list = S.catches.filter(c => c.date >= d0 && c.date <= d1);
-  const t = $('#journalTitle'); if (t) t.textContent = 'Journal de la saison ' + yr;
+  const t = $('#journalTitle'); if (t) t.innerHTML = ico('list', 24).replace('<svg ', '<svg style="vertical-align:-6px;margin-right:6px" ') + 'Journal de la saison ' + yr;
   const nt = $('#journalNote'); if (nt) nt.textContent = 'Prises du 1er mars au 31 décembre ' + yr + '. Les années précédentes : voir « Cumul annuel » ci-dessous dans Records & cumuls.';
   if (!list.length) { box.className = 'placeholder'; box.textContent = 'Aucune prise enregistrée cette saison.'; return; }
   box.className = ''; const zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
   box.innerHTML = list.map(c => '<div class="item"><b>' + esc(c.species) + ' ' + c.size + ' cm</b> · ' + esc(category(c.species, c.size, S.params)) + (c.weight ? ' · ' + (c.weightEst ? '≈ ' : '') + c.weight.toFixed(2).replace('.', ',') + ' kg' : '') +
-    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(STRATA_LBL[c.strata] || c.strata) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">✕</button><button class="btn ghost small" data-photo="' + c.id + '" aria-label="Photo">' + (c.photoId ? '🖼️' : '📷') + '</button></div>').join('');
+    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(STRATA_LBL[c.strata] || c.strata) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">' + ico('x', 16) + '</button><button class="btn ghost small" data-photo="' + c.id + '" aria-label="Photo">' + ico(c.photoId ? 'image' : 'camera', 18) + '</button></div>').join('');
 }
 const STRATA_LBL = { surface: 'Surface', artist: 'Artist / poisson nageur', souple: 'Souple' };
 function aggregate(year) {
@@ -655,7 +665,7 @@ function renderRecords() {
   const ys = $('#yearSel'), cy = String(new Date().getFullYear());
   if (ys && ![...ys.options].some(o => o.value === cy || o.text === cy)) { const o = document.createElement('option'); o.textContent = cy; o.value = cy; ys.insertBefore(o, [...ys.options].find(x => x.text === 'Total') || null); }
   const y = ys ? ys.value : 'Total', A = aggregate(y), f = (v) => v.toFixed(2).replace('.', ',');
-  $('#cumulBox').className = ''; $('#cumulBox').innerHTML = '<div class="bigrow">' + ['Loup', 'Daurade'].map(sp => { const a = A.r[sp]; return '<div class="bigstat"><div class="bs-sp">' + (sp === 'Loup' ? '🐟 Loup' : '🐠 Daurade') + '</div><div class="bs-n">' + a.n + '</div><div class="bs-l">' + f(a.len) + ' m cumulés</div><div class="bs-l">' + (a.est ? '≈ ' : '') + f(a.kg) + ' kg</div></div>'; }).join('') + '</div>' + seicheLine(y) + '<p class="muted">≈ : poids en partie estimé (W = a·L^b).</p>';
+  $('#cumulBox').className = ''; $('#cumulBox').innerHTML = '<div class="bigrow">' + ['Loup', 'Daurade'].map(sp => { const a = A.r[sp]; return '<div class="bigstat"><div class="bs-sp">' + ico('fish', 22) + ' ' + sp + '</div><div class="bs-n">' + a.n + '</div><div class="bs-l">' + f(a.len) + ' m cumulés</div><div class="bs-l">' + (a.est ? '≈ ' : '') + f(a.kg) + ' kg</div></div>'; }).join('') + '</div>' + seicheLine(y) + '<p class="muted">≈ : poids en partie estimé (W = a·L^b).</p>';
   // techniques de leurres (loup) par année
   const sy = $('#strataYearSel'), cur = sy ? sy.value : '';
   if (sy) { const yrs = new Set([cy]); S.catches.forEach(c => yrs.add(c.date.slice(0, 4))); const arr = [...yrs].sort(); const want = cur || cy; sy.innerHTML = arr.map(v => '<option' + (v === want ? ' selected' : '') + '>' + v + '</option>').join('') + '<option' + (want === 'Total' ? ' selected' : '') + '>Total</option>'; }
@@ -664,7 +674,7 @@ function renderRecords() {
   const seen = new Set(), recs = S.catches.filter(c => c.species === 'Loup' || c.species === 'Daurade').map(c => ({ species: c.species, size: c.size }))
     .concat(RECORDS_SEED.map(r => ({ species: r.species, size: r.size })));
   const best = sp => recs.filter(r => r.species === sp).reduce((m, r) => Math.max(m, r.size || 0), 0);
-  const rb = $('#recordsBox'); rb.className = ''; rb.innerHTML = '<div class="bigrow">' + [['Loup', '🐟'], ['Daurade', '🐠']].map(([sp, ic]) => '<div class="bigstat"><div class="bs-sp">' + ic + ' ' + sp + '</div><div class="bs-n">' + best(sp) + '<small> cm</small></div><div class="bs-l">plus gros enregistré</div></div>').join('') + '</div>';
+  const rb = $('#recordsBox'); rb.className = ''; rb.innerHTML = '<div class="bigrow">' + [['Loup', ico('fish', 22)], ['Daurade', ico('fish', 22)]].map(([sp, ic]) => '<div class="bigstat"><div class="bs-sp">' + ic + ' ' + sp + '</div><div class="bs-n">' + best(sp) + '<small> cm</small></div><div class="bs-l">plus gros enregistré</div></div>').join('') + '</div>';
 }
 function renderAll() { fillZones(); renderSession(); renderJournal(); renderRecords(); renderBriefing(); (root.CP && root.CP.onRender || []).forEach(f => { try { f(); } catch (e) { showErr('affichage : ' + e.message); } }); }
 
@@ -738,6 +748,7 @@ function buildSettings() {
 function bind() {
   $('#btnStartKayak').addEventListener('click', () => startSession('kayak')); $('#btnStartFoot').addEventListener('click', () => startSession('pied')); $('#btnEnd').addEventListener('click', endSession);
   $('#btnSaveCatch').addEventListener('click', saveCatch);
+  $('#fSpecies').addEventListener('change', sessCount); $('#fSpecies').addEventListener('input', sessCount); setInterval(sessCount, 700);
   const wInfo = () => { const L = S.waterLog || [], l = L[L.length - 1]; $('#sessWaterInfo').textContent = l ? 'Dernière mesure : ' + String(l.v).replace('.', ',') + ' °C à ' + fmtTime(l.ts) + ' (' + fmtDateFr(dateKey(l.ts)) + '). Elle est reprise automatiquement dans vos prises et vos sorties sans prise.' : 'Aucune mesure notée.'; };
   const noteWater = async () => { const x = parseFloat(String($('#sessWater').value).replace(',', '.')); if (!isFinite(x) || x < 0 || x > 35) return toast('Entrez une température entre 0 et 35 °C.'); const ts = Date.now(); S.waterLog = (S.waterLog || []).concat([{ ts, v: x }]).slice(-500); await db.cfgSet('waterLog', S.waterLog); if (S.active) { S.active.water = x; await db.cfgSet('activeSession', S.active); } $('#sessWater').value = ''; wInfo(); renderBriefing(); toast('Eau notée : ' + String(x).replace('.', ',') + ' °C'); };
   $('#btnWaterSave').addEventListener('click', noteWater); $('#sessWater').addEventListener('keydown', e => { if (e.key === 'Enter') noteWater(); }); wInfo();
@@ -771,7 +782,7 @@ async function init() {
   bind(); buildSettings(); buildImportCard(); renderAll();
   if (S.active) { startWatch(); tickStart(); }
   refreshForecast().then(renderBriefing); toast('Carnet prêt ✓');
-  root.CP = root.CP || {}; Object.assign(root.CP, { addBlank, curWater, db, core: Core, state: S, addCatch, renderAll, importPrises, enrich, enrichSay, enrichPending, getPosition, targetDay, buildBriefing, ready: true,
+  root.CP = root.CP || {}; Object.assign(root.CP, { ico, addBlank, curWater, db, core: Core, state: S, addCatch, renderAll, importPrises, enrich, enrichSay, enrichPending, getPosition, targetDay, buildBriefing, ready: true,
     reload: async () => { await loadState(); renderAll(); },
     saveZones: async z => { S.zones = z; await db.cfgSet('zones', z); renderAll(); },
     saveCatch: async c => { await db.put('prises', c); },
