@@ -291,6 +291,15 @@ function drawMap() {
     if (z.polygon && z.polygon.length >= 3) { const ll = z.polygon.map(p => [p.lat, p.lon]); L.polygon(ll, { color: z.color, weight: 2, fillOpacity: 0.35 }).bindTooltip(z.name).addTo(zoneLayer); ll.forEach(p => pts.push(p)); }
     else { L.circleMarker([z.lat, z.lon], { radius: 11, color: z.color, weight: 3, dashArray: '4 3', fillOpacity: 0.25 }).bindTooltip(z.name + (z.provisional ? ' (à positionner)' : '')).addTo(zoneLayer); pts.push([z.lat, z.lon]); }
   });
+  /* Chiffre « loups de la saison » au centre de chaque zone (1er mars → 31 décembre ; jusqu'à fin février on garde la saison précédente) */
+  const nowP = CP.core.parisParts(Date.now()), sy = nowP.m >= 3 ? nowP.y : nowP.y - 1, d0 = sy + '-03-01', d1 = sy + '-12-31', cnt = {}; let noZone = 0, tot = 0;
+  st.catches.forEach(c => { if (c.species !== 'Loup' || c.date < d0 || c.date > d1) return; tot++; if (c.zone && st.zones.some(z => z.id === c.zone)) cnt[c.zone] = (cnt[c.zone] || 0) + 1; else noZone++; });
+  st.zones.forEach(z => {
+    const n = cnt[z.id] || 0, hex = String(z.color || '#888').replace('#', ''), lum = hex.length === 6 ? (0.299 * parseInt(hex.slice(0, 2), 16) + 0.587 * parseInt(hex.slice(2, 4), 16) + 0.114 * parseInt(hex.slice(4, 6), 16)) : 0, ink = lum > 150 ? '#0f172a' : '#ffffff';
+    L.marker([z.lat, z.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'zcount' + (n ? '' : ' zero'), iconSize: [44, 44], iconAnchor: [22, 22], html: '<span style="background:' + esc(z.color) + ';color:' + ink + '">' + n + '</span>' }) }).addTo(zoneLayer);
+  });
+  let cap = $('#mapCaption'); if (!cap) { cap = document.createElement('p'); cap.id = 'mapCaption'; cap.className = 'muted'; $('#map').parentNode.insertBefore(cap, $('#map').nextSibling); }
+  cap.textContent = '🐟 Chiffres = loups pris du 1er mars au 31 décembre ' + sy + ' (' + tot + ' au total' + (noZone ? ', dont ' + noZone + ' sans zone' : '') + ').';
   st.catches.filter(c => c.lat != null && c.lon != null).slice(0, 300).forEach(c => { const z = st.zones.find(q => q.id === c.zone); L.circleMarker([c.lat, c.lon], { radius: 5, color: '#fff', weight: 1, fillColor: z ? z.color : '#888', fillOpacity: 0.95 }).bindPopup(esc(c.species) + ' ' + c.size + ' cm · ' + CP.core.fmtDateFr(c.date)).addTo(catchLayer); });
   if (!drawMap.fitted && pts.length) { drawMap.fitted = true; map.fitBounds(L.latLngBounds(pts).pad(0.15)); }
 }

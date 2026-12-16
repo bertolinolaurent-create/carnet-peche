@@ -147,3 +147,7 @@ details.sim summary::-webkit-details-marker{display:none}
 .bkrow h3{margin:14px 0 4px;font-size:1.1rem}
 .bkrow .ratebtns{margin:4px 0}
 .bkrow .rate{min-height:78px}
+
+.zcount{background:none;border:0}
+.zcount span{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;border:3px solid #fff;font:800 22px/1 system-ui,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.55)}
+.zcount.zero span{opacity:.55;font-size:18px}
