@@ -482,11 +482,17 @@ async function saveCatch() {
   const cat = category(rec.species, rec.size, S.params); toast(rec.species + ' ' + rec.size + ' cm · ' + cat + (rec.zoneNote ? ' · zone ' + rec.zoneNote : '')); renderAll();
 }
 function renderJournal() {
-  const box = $('#journalList'); if (!box) return; if (!S.catches.length) { box.className = 'placeholder'; box.textContent = 'Aucune prise enregistrée.'; return; }
+  const box = $('#journalList'); if (!box) return;
+  const yr = String(new Date().getFullYear()), d0 = yr + '-03-01', d1 = yr + '-12-31';
+  const list = S.catches.filter(c => c.date >= d0 && c.date <= d1);
+  const t = $('#journalTitle'); if (t) t.textContent = 'Journal de la saison ' + yr;
+  const nt = $('#journalNote'); if (nt) nt.textContent = 'Prises du 1er mars au 31 décembre ' + yr + '. Les années précédentes : voir « Cumul annuel » ci-dessous dans Records & cumuls.';
+  if (!list.length) { box.className = 'placeholder'; box.textContent = 'Aucune prise enregistrée cette saison.'; return; }
   box.className = ''; const zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
-  box.innerHTML = S.catches.slice(0, 300).map(c => '<div class="item"><b>' + esc(c.species) + ' ' + c.size + ' cm</b> · ' + esc(category(c.species, c.size, S.params)) + (c.weight ? ' · ' + (c.weightEst ? '≈ ' : '') + c.weight.toFixed(2).replace('.', ',') + ' kg' : '') +
-    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(c.strata) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">✕</button><button class="btn ghost small" data-photo="' + c.id + '" aria-label="Photo">' + (c.photoId ? '🖼️' : '📷') + '</button></div>').join('') + (S.catches.length > 300 ? '<p class="muted">' + S.catches.length + ' prises au total : les 300 plus récentes sont affichées.</p>' : '');
+  box.innerHTML = list.map(c => '<div class="item"><b>' + esc(c.species) + ' ' + c.size + ' cm</b> · ' + esc(category(c.species, c.size, S.params)) + (c.weight ? ' · ' + (c.weightEst ? '≈ ' : '') + c.weight.toFixed(2).replace('.', ',') + ' kg' : '') +
+    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(STRATA_LBL[c.strata] || c.strata) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">✕</button><button class="btn ghost small" data-photo="' + c.id + '" aria-label="Photo">' + (c.photoId ? '🖼️' : '📷') + '</button></div>').join('');
 }
+const STRATA_LBL = { surface: 'Surface', artist: 'Artist / poisson nageur', souple: 'Souple' };
 function aggregate(year) {
   const wp = weightParams(), r = { Loup: { n: 0, len: 0, kg: 0, est: false }, Daurade: { n: 0, len: 0, kg: 0, est: false } }, strata = { surface: 0, artist: 0, souple: 0 };
   S.catches.forEach(c => { if (year !== 'Total' && c.date.slice(0, 4) !== year) return; const a = r[c.species]; if (!a) return; a.n++; a.len += (c.size || 0) / 100;
@@ -498,13 +504,19 @@ function seicheLine(y) {
   return n ? '<div class="item"><b>Seiches</b> : ' + n + ' <small class="muted">(total annuel déclaré, sans tailles)</small></div>' : '';
 }
 function renderRecords() {
-  const y = $('#yearSel') ? $('#yearSel').value : 'Total', A = aggregate(y), f = (v) => v.toFixed(2).replace('.', ',');
-  $('#cumulBox').className = ''; $('#cumulBox').innerHTML = ['Loup', 'Daurade'].map(sp => { const a = A.r[sp]; return '<div class="item"><b>' + sp + '</b> : ' + a.n + ' · ' + f(a.len) + ' m cumulés · ' + (a.est ? '≈ ' : '') + f(a.kg) + ' kg</div>'; }).join('') + seicheLine(y) + '<p class="muted">≈ : poids en partie estimé (W = a·L^b). Les totaux Excel 2022–2026 apparaîtront après l\'import des prises.</p>';
-  const sb = $('#strataBox'); sb.className = ''; sb.innerHTML = '<ul class="kv"><li>Surface : <b>' + A.strata.surface + '</b></li><li>Artist / poisson nageur : <b>' + A.strata.artist + '</b></li><li>Souple (fond) : <b>' + A.strata.souple + '</b></li></ul>';
-  const seen = new Set(), recs = S.catches.filter(c => c.species === 'Loup' || c.species === 'Daurade').map(c => ({ species: c.species, size: c.size, weight: c.weight, date: c.date, note: c.notes && c.imported ? c.notes.replace('Lieu : ', '') : '' }))
-    .concat(RECORDS_SEED.map(r => ({ species: r.species, size: r.size, weight: r.weight, date: r.date, note: r.note }))).filter(r => { const k = r.species + '|' + r.size + '|' + r.date; if (seen.has(k)) return false; seen.add(k); return true; });
-  const top = sp => recs.filter(r => r.species === sp).sort((a, b) => b.size - a.size).slice(0, 3);
-  const rb = $('#recordsBox'); rb.className = ''; rb.innerHTML = ['Loup', 'Daurade'].map(sp => '<b>' + sp + '</b><ul class="kv">' + top(sp).map(r => '<li>' + r.size + ' cm' + (r.weight ? ' (' + String(r.weight).replace('.', ',') + ' kg)' : '') + ' · ' + fmtDateFr(r.date) + (r.note ? ' · ' + esc(r.note) : '') + '</li>').join('') + '</ul>').join('');
+  const ys = $('#yearSel'), cy = String(new Date().getFullYear());
+  if (ys && ![...ys.options].some(o => o.value === cy || o.text === cy)) { const o = document.createElement('option'); o.textContent = cy; o.value = cy; ys.insertBefore(o, [...ys.options].find(x => x.text === 'Total') || null); }
+  const y = ys ? ys.value : 'Total', A = aggregate(y), f = (v) => v.toFixed(2).replace('.', ',');
+  $('#cumulBox').className = ''; $('#cumulBox').innerHTML = '<div class="bigrow">' + ['Loup', 'Daurade'].map(sp => { const a = A.r[sp]; return '<div class="bigstat"><div class="bs-sp">' + (sp === 'Loup' ? '🐟 Loup' : '🐠 Daurade') + '</div><div class="bs-n">' + a.n + '</div><div class="bs-l">' + f(a.len) + ' m cumulés</div><div class="bs-l">' + (a.est ? '≈ ' : '') + f(a.kg) + ' kg</div></div>'; }).join('') + '</div>' + seicheLine(y) + '<p class="muted">≈ : poids en partie estimé (W = a·L^b).</p>';
+  // techniques de leurres (loup) par année
+  const sy = $('#strataYearSel'), cur = sy ? sy.value : '';
+  if (sy) { const yrs = new Set([cy]); S.catches.forEach(c => yrs.add(c.date.slice(0, 4))); const arr = [...yrs].sort(); const want = cur || cy; sy.innerHTML = arr.map(v => '<option' + (v === want ? ' selected' : '') + '>' + v + '</option>').join('') + '<option' + (want === 'Total' ? ' selected' : '') + '>Total</option>'; }
+  const SA = aggregate(sy ? sy.value : 'Total').strata, tot = SA.surface + SA.artist + SA.souple, sb = $('#strataBox'); sb.className = '';
+  sb.innerHTML = [['surface', 'Surface (stickbait, popper…)'], ['artist', 'Artist / poisson nageur'], ['souple', 'Souple (fond)']].map(([k, l]) => { const p = tot ? Math.round(SA[k] * 100 / tot) : 0; return '<div class="stratarow"><div class="sr-top"><span>' + l + '</span><b>' + SA[k] + '</b></div><div class="sr-bar"><i style="width:' + p + '%"></i></div></div>'; }).join('') + (tot ? '' : '<p class="muted">Aucune prise de loup avec technique renseignée pour cette période. Cette information n\'était pas notée avant : elle sera utile à partir de la prochaine saison.</p>');
+  const seen = new Set(), recs = S.catches.filter(c => c.species === 'Loup' || c.species === 'Daurade').map(c => ({ species: c.species, size: c.size }))
+    .concat(RECORDS_SEED.map(r => ({ species: r.species, size: r.size })));
+  const best = sp => recs.filter(r => r.species === sp).reduce((m, r) => Math.max(m, r.size || 0), 0);
+  const rb = $('#recordsBox'); rb.className = ''; rb.innerHTML = '<div class="bigrow">' + [['Loup', '🐟'], ['Daurade', '🐠']].map(([sp, ic]) => '<div class="bigstat"><div class="bs-sp">' + ic + ' ' + sp + '</div><div class="bs-n">' + best(sp) + '<small> cm</small></div><div class="bs-l">plus gros enregistré</div></div>').join('') + '</div>';
 }
 function renderAll() { fillZones(); renderSession(); renderJournal(); renderRecords(); renderBriefing(); (root.CP && root.CP.onRender || []).forEach(f => { try { f(); } catch (e) { showErr('affichage : ' + e.message); } }); }
 
@@ -580,7 +592,7 @@ function bind() {
   $('#btnTouch').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.touches++; await db.cfgSet('activeSession', S.active); toast('Touche n° ' + S.active.touches); });
   $('#btnGenFiche').addEventListener('click', generateFiche);
   $('#btnShareFiche').addEventListener('click', async () => { if (!S.fiche) return toast("Générez d'abord la fiche."); const t = ficheText(S.fiche); try { if (navigator.share) await navigator.share({ title: 'Fiche pêche', text: t }); else { await navigator.clipboard.writeText(t); toast('Fiche copiée.'); } } catch (e) {} });
-  $('#btnEnrich').addEventListener('click', enrich); $('#yearSel').addEventListener('change', renderRecords);
+  $('#btnEnrich').addEventListener('click', enrich); $('#yearSel').addEventListener('change', renderRecords); $('#strataYearSel').addEventListener('change', renderRecords);
   $('#journalList').addEventListener('click', async e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirm('Supprimer cette prise ?')) return; const id = +b.dataset.del; await db.del('prises', id); S.catches = S.catches.filter(c => c.id !== id); renderAll(); });
   $('#setMailleLoup').addEventListener('change', async e => { S.params.maille.loup = +e.target.value || 30; await db.cfgSet('params', S.params); renderAll(); });
   $('#setMailleDaurade').addEventListener('change', async e => { S.params.maille.daurade = +e.target.value || 23; await db.cfgSet('params', S.params); renderAll(); });

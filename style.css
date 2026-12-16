@@ -112,3 +112,17 @@ details.sim summary::-webkit-details-marker{display:none}
 .impsheet summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var(--muted);font-size:.9rem}
 .warn{display:block;background:var(--bg);border:1px solid var(--gold);border-radius:10px;padding:8px;margin:8px 0;color:var(--text)}
 .leaflet-container{font:inherit}
+
+/* Records / cumul / techniques */
+.bigrow{display:flex;gap:10px}
+.bigstat{flex:1;background:rgba(127,127,127,.12);border-radius:14px;padding:12px;text-align:center}
+.bs-sp{font-weight:600}
+.bs-n{font-size:2.6rem;font-weight:700;line-height:1.1;margin:4px 0}
+.bs-n small{font-size:1rem;font-weight:500}
+.bs-l{font-size:.9rem;opacity:.85}
+.stratarow{margin:12px 0}
+.sr-top{display:flex;justify-content:space-between;font-size:1.05rem}
+.sr-top b{font-size:1.3rem}
+.sr-bar{height:10px;border-radius:6px;background:rgba(127,127,127,.2);margin-top:4px;overflow:hidden}
+.sr-bar i{display:block;height:100%;background:var(--accent,#06b6d4);border-radius:6px}
+.bigrow{margin-top:12px}
