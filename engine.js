@@ -537,6 +537,13 @@ function bind() {
   window.addEventListener('online', () => refreshForecast(true).then(renderBriefing));
 }
 
+function showErr(msg) {
+  let b = document.getElementById('errBanner');
+  if (!b) { b = document.createElement('div'); b.id = 'errBanner'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99;background:#C0262D;color:#fff;padding:8px 12px;font:13px/1.3 sans-serif'; document.body.appendChild(b); }
+  b.textContent = 'Erreur Bloc 2 : ' + msg;
+}
+window.addEventListener('error', e => showErr((e.message || 'inconnue') + ' [' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '?') + ']'));
+window.addEventListener('unhandledrejection', e => showErr(String(e.reason && e.reason.message || e.reason)));
 async function init() {
   try { await openDB(); } catch (e) { toast('Stockage local indisponible : mode lecture seule.'); return; }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -545,7 +552,7 @@ async function init() {
   $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade;
   bind(); buildSettings(); renderAll();
   if (S.active) { startWatch(); tickStart(); }
-  refreshForecast().then(renderBriefing);
+  refreshForecast().then(renderBriefing); toast('Bloc 2 chargé ✓');
   root.CP = root.CP || {}; root.CP.db = db; root.CP.core = Core; root.CP.state = S; root.CP.addCatch = addCatch; root.CP.renderAll = renderAll; root.CP.reload = async () => { await loadState(); renderAll(); };
 }
 (document.readyState === 'loading') ? document.addEventListener('DOMContentLoaded', init) : init();
