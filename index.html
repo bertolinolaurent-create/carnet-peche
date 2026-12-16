@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -61,7 +61,7 @@
     <div class="card">
       <h2>Nouvelle prise</h2>
       <div class="row"><button class="btn" id="btnVoice">🎤 Dictée vocale</button><button class="btn ghost" id="btnBlank">Bredouille 0 ★</button><button class="btn ghost" id="btnTouch">Touche / suivi</button></div>
-      <input id="voiceText" class="field" placeholder="Ex. : Loup 48 cm, cassure, surface, stickbait, point 14, eau 17 degrés">
+      <input id="voiceText" class="field" placeholder="Ex. : Loup 48 cm, cassure, surface, stickbait, point 14, eau 17 degrés"><div class="row"><button class="btn small ghost" id="btnParse">Analyser le texte</button></div><div id="voiceResult" class="muted" aria-live="polite"></div>
       <div class="grid2">
         <label>Espèce<select id="fSpecies" class="field"><option>Loup</option><option>Daurade</option><option>Seiche</option></select></label>
         <label>Taille (cm)<input id="fSize" class="field" type="number" step="0.5" inputmode="decimal"></label>
@@ -73,15 +73,15 @@
         <label>Courant observé<select id="fCurrent" class="field"><option value="">—</option><option>entrant</option><option>sortant</option><option>nul</option></select></label>
       </div>
       <label>Notes<textarea id="fNotes" class="field" rows="2"></textarea></label>
-      <div class="row"><button class="btn" id="btnSaveCatch">Enregistrer la prise</button></div>
+      <div id="photoPrev" class="muted"></div><div class="row"><label class="btn ghost filebtn">📷 Photo<input id="fPhoto" type="file" accept="image/*" hidden></label><button class="btn" id="btnSaveCatch">Enregistrer la prise</button></div>
     </div>
   </section>
 
   <!-- 3. CARTE -->
   <section id="tab-carte" class="view">
     <div class="card">
-      <div class="row"><button class="btn small active" data-map="sat">Satellite</button><button class="btn small ghost" data-map="plan">Plan</button><button class="btn small ghost" id="btnAddZone">+ Zone</button><label class="btn small ghost filebtn">Import .GPX<input id="gpxInput" type="file" accept=".gpx" hidden></label></div>
-      <div id="map" class="map placeholder">Carte (Bloc 3)</div>
+      <div class="row"><button class="btn small active" data-map="sat">Satellite</button><button class="btn small ghost" data-map="plan">Plan</button><button class="btn small ghost" id="btnAddZone">+ Zone</button><button class="btn small ghost" id="btnLocate">📍 Moi</button><label class="btn small ghost filebtn">Import .GPX<input id="gpxInput" type="file" accept=".gpx" hidden></label></div>
+      <div id="mapTools" class="maptools" hidden></div><div id="map" class="map placeholder">La carte s'ouvre avec une connexion internet.</div><div id="gpxReport" class="muted"></div>
     </div>
     <div class="card"><h2>Zones</h2><ul id="zoneList" class="zones"></ul></div>
   </section>
@@ -134,7 +134,7 @@
       </div>
       <div class="card"><h2>Sauvegarde</h2>
         <div class="row"><button class="btn" id="btnExportXlsx">Export Excel</button><button class="btn" id="btnExportZip">Sauvegarde totale (.zip)</button><button class="btn ghost" id="btnShareBackup">Partager vers Drive</button></div>
-        <p class="muted" id="backupStatus">Aucune sauvegarde.</p>
+        <p class="muted" id="backupStatus">Aucune sauvegarde.</p><div class="row"><label class="btn ghost filebtn">Restaurer une sauvegarde (.zip)<input id="restoreInput" type="file" accept=".zip,application/zip" hidden></label></div>
       </div>
       <div class="card"><h2>Alerte de 17h</h2><button class="btn" id="btnIcs">Télécharger l'alerte agenda (.ics)</button></div>
     </div>
@@ -153,7 +153,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=2"></script>
-<script src="engine.js?v=5"></script>
-<!-- Bloc 3 : <script src="features.js"></script> -->
+<script src="engine.js?v=6"></script>
+<script src="features.js?v=3"></script>
 </body>
 </html>

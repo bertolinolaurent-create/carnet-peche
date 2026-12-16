@@ -24,8 +24,8 @@ const RECORDS_SEED = [
   { species: 'Daurade', size: 41, weight: null, date: '2024-07-02', note: '' }
 ];
 const ZONES_DEFAULT = [
-  { id: 'violet',    name: 'Port Grégau Belambra',        color: '#8B5CF6', kw: ['port grégau','grégau','belambra','ponton','violet'], lat: 43.5600, lon: 4.0990 },
-  { id: 'vert-fonce',name: '2x2 voies et parking voile',  color: '#15803D', kw: ['2x2 voies','deux fois deux','parking voile','windsurf','vert foncé'], lat: 43.5640, lon: 4.1100 },
+  { id: 'violet',    name: 'Port Grégau Belambra',        color: '#8B5CF6', kw: ['port grégau','grégau','belambra','ponton','violet','greagau','cailloux'], lat: 43.5600, lon: 4.0990 },
+  { id: 'vert-fonce',name: '2x2 voies et parking voile',  color: '#15803D', kw: ['2x2 voies','2 voies','deux fois deux','parking voile','windsurf','vert foncé'], lat: 43.5640, lon: 4.1100 },
   { id: 'rouge',     name: 'Abîmes et planches',          color: '#DC2626', kw: ['abîmes','abimes','planches','planches bouchon','vif abimes','rouge'], lat: 43.5530, lon: 4.1020 },
   { id: 'jaune',     name: 'Chevaux bouées milieu',       color: '#EAB308', kw: ['chevaux','bouées','milieu','centre','jaune'], lat: 43.5565, lon: 4.1150 },
   { id: 'noir',      name: 'Filets virage',               color: '#1E293B', kw: ['filets','virage','coude','noir'], lat: 43.5520, lon: 4.1300 },
@@ -420,7 +420,7 @@ function ficheText(F) {
 /* ---- Zones ---- */
 function fillZones() {
   const sel = $('#fZone'); if (sel) sel.innerHTML = '<option value="">Auto (GPS)</option>' + S.zones.map(z => '<option value="' + esc(z.id) + '">' + esc(z.name) + '</option>').join('');
-  const ul = $('#zoneList'); if (ul) ul.innerHTML = S.zones.map(z => '<li><i style="background:' + esc(z.color) + '"></i><span>' + esc(z.name) + (z.provisional ? ' <small class="muted">(position à régler)</small>' : '') + '</span></li>').join('');
+  const ul = $('#zoneList'); if (ul && !(root.CP && root.CP.zonesUI)) ul.innerHTML = S.zones.map(z => '<li><i style="background:' + esc(z.color) + '"></i><span>' + esc(z.name) + (z.provisional ? ' <small class="muted">(position à régler)</small>' : '') + '</span></li>').join('');
 }
 function getPosition() { return new Promise(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }), () => res(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }); }); }
 
@@ -466,12 +466,12 @@ function readForm() {
 }
 async function addCatch(f, opts) {
   opts = opts || {}; const now = opts.ts || Date.now(), date = opts.date || dateKey(now), hhmm = opts.hhmm || (pad(parisParts(now).h) + ':' + pad(parisParts(now).mi));
-  const ts = opts.ts || catchTs(date, hhmm); let zone = f.zoneId || null, zoneNote = '';
-  if (!zone && opts.gps !== false) { const pos = await getPosition(); if (pos) { const r = assignZone(pos, S.zones); if (r) { zone = r.zone.id; zoneNote = r.confirm ? 'à confirmer (' + r.dist + ' m)' : ''; } } }
+  const ts = opts.ts || catchTs(date, hhmm); let zone = f.zoneId || null, zoneNote = '', lat = null, lon = null;
+  if (!zone && opts.gps !== false) { const pos = await getPosition(); if (pos) { lat = pos.lat; lon = pos.lon; const r = assignZone(pos, S.zones); if (r) { zone = r.zone.id; zoneNote = r.confirm ? 'à confirmer (' + r.dist + ' m)' : ''; } } }
   const wp = weightParams(); let weight = f.weight, weightEst = false;
   if (!(weight > 0)) { const e = estWeightKg(f.species, f.size, wp); if (e != null) { weight = +e.toFixed(3); weightEst = true; } else weight = null; }
   const meteo = meteoAt(S.forecast, ts), rec = { ts, date, hhmm, species: f.species, size: f.size, weight, weightEst, zone, zoneNote, strata: f.strata || '', water: f.water, wpt: f.wpt || '', current: f.current || '', notes: f.notes || '',
-    sessionId: S.active ? S.active.id : null, meteo: meteo || null, moonAge: moonInfo(ts).age };
+    sessionId: S.active ? S.active.id : null, meteo: meteo || null, moonAge: moonInfo(ts).age, lat, lon, photoId: (root.CP && root.CP.takePhoto) ? root.CP.takePhoto() : null };
   rec.id = await db.put('prises', rec); S.catches.unshift(rec); S.catches.sort((a, b) => b.ts - a.ts); S.cal = calibrateWeights(S.catches);
   const n = (await db.cfgGet('unsaved', 0)) + 1; await db.cfgSet('unsaved', n); if (n >= 5) toast('💾 ' + n + ' prises non sauvegardées : Outils › Réglages › Sauvegarde');
   document.dispatchEvent(new CustomEvent('cp:catches')); return rec;
@@ -485,7 +485,7 @@ function renderJournal() {
   const box = $('#journalList'); if (!box) return; if (!S.catches.length) { box.className = 'placeholder'; box.textContent = 'Aucune prise enregistrée.'; return; }
   box.className = ''; const zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
   box.innerHTML = S.catches.slice(0, 300).map(c => '<div class="item"><b>' + esc(c.species) + ' ' + c.size + ' cm</b> · ' + esc(category(c.species, c.size, S.params)) + (c.weight ? ' · ' + (c.weightEst ? '≈ ' : '') + c.weight.toFixed(2).replace('.', ',') + ' kg' : '') +
-    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(c.strata) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">✕</button></div>').join('') + (S.catches.length > 300 ? '<p class="muted">' + S.catches.length + ' prises au total : les 300 plus récentes sont affichées.</p>' : '');
+    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(c.strata) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">✕</button><button class="btn ghost small" data-photo="' + c.id + '" aria-label="Photo">' + (c.photoId ? '🖼️' : '📷') + '</button></div>').join('') + (S.catches.length > 300 ? '<p class="muted">' + S.catches.length + ' prises au total : les 300 plus récentes sont affichées.</p>' : '');
 }
 function aggregate(year) {
   const wp = weightParams(), r = { Loup: { n: 0, len: 0, kg: 0, est: false }, Daurade: { n: 0, len: 0, kg: 0, est: false } }, strata = { surface: 0, artist: 0, souple: 0 };
@@ -506,7 +506,7 @@ function renderRecords() {
   const top = sp => recs.filter(r => r.species === sp).sort((a, b) => b.size - a.size).slice(0, 3);
   const rb = $('#recordsBox'); rb.className = ''; rb.innerHTML = ['Loup', 'Daurade'].map(sp => '<b>' + sp + '</b><ul class="kv">' + top(sp).map(r => '<li>' + r.size + ' cm' + (r.weight ? ' (' + String(r.weight).replace('.', ',') + ' kg)' : '') + ' · ' + fmtDateFr(r.date) + (r.note ? ' · ' + esc(r.note) : '') + '</li>').join('') + '</ul>').join('');
 }
-function renderAll() { fillZones(); renderSession(); renderJournal(); renderRecords(); renderBriefing(); }
+function renderAll() { fillZones(); renderSession(); renderJournal(); renderRecords(); renderBriefing(); (root.CP && root.CP.onRender || []).forEach(f => { try { f(); } catch (e) { showErr('affichage : ' + e.message); } }); }
 
 /* ---- Enrichissement historique ---- */
 function enrichSay(t) { ['#enrichStatus', '#histEnrich'].forEach(id => { const e = $(id); if (e) e.textContent = t; }); }
@@ -536,9 +536,9 @@ async function importPrises(data) {
   let added = 0, dup = 0;
   for (const r of list) {
     const k = r.date + '|' + r.species + '|' + r.size; if (have[k] > 0) { have[k]--; dup++; continue; }
-    const ts = catchTs(r.date, null);
-    const rec = { ts, date: r.date, hhmm: '', hourEst: true, species: r.species, size: r.size, weight: r.weight > 0 ? r.weight : null, weightEst: false, zone: r.zone || null, zoneNote: '',
-      strata: r.strata || '', water: null, wpt: '', current: '', notes: r.lieu ? 'Lieu : ' + r.lieu : '', sessionId: null, meteo: null, moonAge: moonInfo(ts).age, imported: true };
+    const ts = catchTs(r.date, r.hhmm || null);
+    const rec = { ts, date: r.date, hhmm: r.hhmm || '', hourEst: !r.hhmm, species: r.species, size: r.size, weight: r.weight > 0 ? r.weight : null, weightEst: false, zone: r.zone || null, zoneNote: '',
+      strata: r.strata || '', water: r.water != null ? r.water : null, wpt: r.wpt || '', current: '', notes: [r.lieu ? 'Lieu : ' + r.lieu : '', r.notes || ''].filter(Boolean).join(' · '), sessionId: null, meteo: null, moonAge: moonInfo(ts).age, imported: true, lat: r.lat || null, lon: r.lon || null };
     rec.id = await db.put('prises', rec); S.catches.push(rec); added++;
   }
   S.catches.sort((a, b) => b.ts - a.ts); S.cal = calibrateWeights(S.catches);
@@ -605,8 +605,13 @@ async function init() {
   $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade;
   bind(); buildSettings(); buildImportCard(); renderAll();
   if (S.active) { startWatch(); tickStart(); }
-  refreshForecast().then(renderBriefing); toast('Bloc 2 chargé ✓');
-  root.CP = root.CP || {}; root.CP.db = db; root.CP.core = Core; root.CP.state = S; root.CP.addCatch = addCatch; root.CP.renderAll = renderAll; root.CP.reload = async () => { await loadState(); renderAll(); };
+  refreshForecast().then(renderBriefing); toast('Carnet prêt ✓');
+  root.CP = root.CP || {}; Object.assign(root.CP, { db, core: Core, state: S, addCatch, renderAll, importPrises, enrich, enrichSay, enrichPending, getPosition, targetDay, buildBriefing, ready: true,
+    reload: async () => { await loadState(); renderAll(); },
+    saveZones: async z => { S.zones = z; await db.cfgSet('zones', z); renderAll(); },
+    saveCatch: async c => { await db.put('prises', c); },
+    similar: n => { const key = targetDay(), rows = S.forecast || []; return { key, list: similarDays(S.catches, key, hr => meteoAt(rows, dayStartMs(key) + hr * 3600000), n || 15), hasMeteo: rows.length > 0 }; } });
+  document.dispatchEvent(new CustomEvent('cp:ready')); renderAll();
 }
 (document.readyState === 'loading') ? document.addEventListener('DOMContentLoaded', init) : init();
 })(typeof window !== 'undefined' ? window : globalThis);

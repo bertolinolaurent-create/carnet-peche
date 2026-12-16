@@ -1,0 +1,480 @@
+/* features.js — Bloc 3 : dictée vocale, photos, carte & zones, GPX, import Excel, sauvegarde, hors-ligne.
+   La partie "pure" (analyse de texte, lecture de tableaux) est testable sans navigateur. */
+(function (root) {
+'use strict';
+
+/* =====================================================================
+   1. PARTIE PURE
+   ===================================================================== */
+const strip = s => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const hasWord = (t, kw) => new RegExp('(^|[^a-z0-9])' + escRe(kw) + '($|[^a-z0-9])').test(t);
+
+/* ---- nombres en toutes lettres (reconnaissance vocale) ---- */
+const UNITS = { zero: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16 };
+const TENS = { vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60 };
+function teenAt(t, k) {
+  const w = t[k]; if (w == null) return null;
+  if (w === 'dix' && (t[k + 1] === 'sept' || t[k + 1] === 'huit' || t[k + 1] === 'neuf')) return [10 + UNITS[t[k + 1]], 2];
+  if (w in UNITS && UNITS[w] >= 1) return [UNITS[w], 1];
+  return null;
+}
+function numAt(t, i) {
+  const w = t[i]; if (w == null) return null;
+  if (w === 'quatre' && (t[i + 1] === 'vingt' || t[i + 1] === 'vingts')) {
+    let v = 80, j = i + 2; const n = teenAt(t, j); if (n && n[0] <= 19) { v += n[0]; j += n[1]; } return [v, j - i];
+  }
+  if (w in TENS) {
+    let v = TENS[w], j = i + 1; if (t[j] === 'et' && (t[j + 1] === 'un' || t[j + 1] === 'une' || t[j + 1] === 'onze')) j++;
+    const n = teenAt(t, j); if (n && ((v === 60 && n[0] <= 19) || (v < 60 && n[0] <= 9))) { v += n[0]; j += n[1]; } return [v, j - i];
+  }
+  const n = teenAt(t, i); if (n) return n; if (w === 'zero') return [0, 1]; return null;
+}
+function convertWords(text) {
+  const t = text.split(/\s+/).filter(Boolean), out = [];
+  for (let i = 0; i < t.length;) { const r = numAt(t, i); if (r) { out.push(String(r[0])); i += r[1]; } else out.push(t[i++]); }
+  return out.join(' ').replace(/(\d+)\s+virgule\s+(\d+)/g, '$1.$2');
+}
+const prep = text => convertWords(strip(text).replace(/-/g, ' ').replace(/°/g, ' degres ').replace(/(\d)\s*,\s*(\d)/g, '$1.$2').replace(/[,;:!?]+/g, ' ').replace(/\s+/g, ' ').trim()).replace(/(\d)\s*x\s*(\d)/g, '$1x$2');
+
+const STRATA_KW = { surface: ['stickbait', 'stick bait', 'popper', 'sammy', 'asturie'], artist: ['artist', 'poisson nageur', 'pn', 'jerkbait', 'jerk bait', 'minnow'], souple: ['souple', 'shad', 'slug', 'grattage', 'fond'] };
+const SPECIES_RE = [['Loup', /(^|[^a-z])(loups?|bars?)($|[^a-z])/], ['Daurade', /(^|[^a-z])(daurades?|dorades?|dodos?)($|[^a-z])/], ['Seiche', /(^|[^a-z])seiches?($|[^a-z])/]];
+
+function parseCatch(text, zones) {
+  const t = prep(text), r = { species: null, size: null, weight: null, zoneId: '', zoneName: '', strata: '', water: null, wpt: '', heard: t };
+  let best = Infinity; SPECIES_RE.forEach(([n, re]) => { const m = re.exec(t); if (m && m.index < best) { best = m.index; r.species = n; } });
+  let m = /(\d+(?:\.\d+)?)\s*(?:cm|centimetres?)(?![a-z])/.exec(t) || /\btaille\s*(?:de\s*)?(\d+(?:\.\d+)?)/.exec(t); if (m) r.size = parseFloat(m[1]);
+  m = /\b(?:point|waypoint|wpt|marque|mark)\s*(?:numero\s*|n\s*)?(\d{1,4})\b/.exec(t); if (m) r.wpt = m[1].padStart(3, '0');
+  m = /\beau\b\D{0,14}?(\d{1,2}(?:\.\d+)?)/.exec(t); if (m) r.water = parseFloat(m[1]);
+  else { m = /(\d{1,2}(?:\.\d+)?)\s*degres?/.exec(t); if (m && +m[1] >= 5 && +m[1] <= 35) r.water = parseFloat(m[1]); }
+  m = /\b(?:poids|pese|pesait|pesant)\s*(?:de\s*)?(\d+(?:\.\d+)?)\s*(kg|kilos?|grammes?|g)?\b/.exec(t) || /(\d+(?:\.\d+)?)\s*(kg|kilos?)\b/.exec(t);
+  if (m) { let v = parseFloat(m[1]); const u = m[2] || ''; if (/^g/.test(u) || (!u && v > 20)) v /= 1000; r.weight = +v.toFixed(3); }
+  if (r.size == null && r.species) {            // secours : un nombre isolé plausible
+    const re = /(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)/g; let x; while ((x = re.exec(t))) { const before = t.slice(0, x.index).split(' ').pop(); const v = parseFloat(x[1]); if (v >= 10 && v <= 90 && !/^(point|eau|poids|wpt|waypoint|numero|marque|mark|n)$/.test(before) && !new RegExp('^\\s*(degres|kg|kilos?|g)\\b').test(t.slice(x.index + x[0].length))) { r.size = v; break; } }
+  }
+  if (r.species === 'Loup') { let bi = Infinity; Object.keys(STRATA_KW).forEach(k => STRATA_KW[k].forEach(w => { const re = new RegExp('(^|[^a-z0-9])' + escRe(w) + '($|[^a-z0-9])').exec(t); if (re && re.index < bi) { bi = re.index; r.strata = k; } })); }
+  let bl = 0; (zones || []).forEach(z => (z.kw || []).concat([z.name]).forEach(k => { const kk = prep(k); if (kk && kk.length > bl && hasWord(t, kk)) { bl = kk.length; r.zoneId = z.id; r.zoneName = z.name; } }));
+  return r;
+}
+
+/* ---- lecture de tableaux Excel (mises en page variées) ---- */
+const MONTHS = { jan: 1, janv: 1, fev: 2, fevr: 2, mar: 3, mars: 3, avr: 4, avril: 4, mai: 5, juin: 6, juil: 7, jul: 7, aou: 8, aout: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+const pad2 = n => String(n).padStart(2, '0');
+function serialToKey(n) { return new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000).toISOString().slice(0, 10); }
+function toDateKey(cell, defaultYear) {
+  if (cell == null || cell === '') return null;
+  if (cell instanceof Date) return cell.getFullYear() + '-' + pad2(cell.getMonth() + 1) + '-' + pad2(cell.getDate());
+  if (typeof cell === 'number') return cell > 20000 && cell < 80000 ? serialToKey(cell) : null;
+  const s = strip(cell).trim(); let m;
+  if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s))) return m[1] + '-' + m[2] + '-' + m[3];
+  if ((m = /^(\d{1,2})[\/\.](\d{1,2})[\/\.](\d{2,4})$/.exec(s))) return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + pad2(+m[2]) + '-' + pad2(+m[1]);
+  if ((m = /^(\d{1,2})[\s\-]*([a-z]+)\.?$/.exec(s)) && MONTHS[m[2]] && defaultYear) return defaultYear + '-' + pad2(MONTHS[m[2]]) + '-' + pad2(+m[1]);
+  return null;
+}
+function parseWeight(v) {
+  if (v == null || v === '') return null; if (typeof v === 'number') return v > 0 ? v : null;
+  const m = /^([\d.]+)\s*(kg|kilos?|gr|g)?/.exec(strip(v).replace(',', '.').replace(/\s+/g, '')); if (!m) return null;
+  const x = parseFloat(m[1]); if (!(x > 0)) return null; return /^(gr|g)$/.test(m[2] || '') ? x / 1000 : x;
+}
+function parseHour(v) {
+  if (v == null || v === '') return null; if (typeof v === 'number' && v < 1) { const mins = Math.round(v * 1440); return pad2(Math.floor(mins / 60)) + ':' + pad2(mins % 60); }
+  const m = /^(\d{1,2})\s*[h:]\s*(\d{2})?/.exec(strip(v).trim()); return m ? pad2(+m[1]) + ':' + (m[2] || '00') : null;
+}
+const ZONE_SYN = [['planches', 'rouge'], ['abimes', 'rouge'], ['2 voies', 'vert-fonce'], ['parking voile', 'vert-fonce'], ['bassine', 'turquoise'], ['chevaux', 'jaune'], ['gregau', 'violet'], ['greagau', 'violet'], ['ponton', 'violet']];
+function zoneFromLieu(lieu, zones) {
+  if (!lieu) return null; const t = prep(lieu); let id = null, bl = 0;
+  (zones || []).forEach(z => (z.kw || []).forEach(k => { const kk = prep(k); if (kk && kk.length > bl && hasWord(t, kk)) { bl = kk.length; id = z.id; } }));
+  if (id) return id;
+  for (const [k, z] of ZONE_SYN) if (t.includes(k) && (!zones || zones.some(q => q.id === z))) return z;
+  return null;
+}
+const speciesOf = txt => { const t = strip(txt); return /\b(loups?|bars?)\b/.test(t) ? 'Loup' : /\b(daurades?|dorades?|dodos?)\b/.test(t) ? 'Daurade' : /\bseiches?\b/.test(t) ? 'Seiche' : null; };
+const ROLE_LABELS = { date: 'Date', size: 'Taille (cm)', species: 'Espèce', weight: 'Poids', zone: 'Lieu / zone', lure: 'Leurre', wpt: 'Point GPS', hour: 'Heure', notes: 'Notes' };
+
+function detectSheet(rows, sheetName, fileYear) {
+  let h = -1;
+  for (let i = 0; i < Math.min(rows.length, 12); i++) { const r = rows[i] || []; if (r.some(c => typeof c === 'string' && /^date/.test(strip(c).trim()))) { h = i; break; } }
+  if (h < 0) return { name: sheetName, ok: false, reason: 'Aucune colonne « Date » trouvée', headerRow: -1, headers: [], roles: {} };
+  const hdr = (rows[h] || []).map(c => (c == null ? '' : String(c).trim())), nh = hdr.map(strip);
+  const wide = []; nh.forEach((x, i) => { const m = /^(loup|daurade|dorade|seiche)s?\b.*\b(cm|taille)\b/.exec(x); if (m) wide.push({ col: i, species: speciesOf(m[1]) }); });
+  const cfg = { name: sheetName, ok: true, headerRow: h, headers: hdr, defaultYear: fileYear || null, fileYear: fileYear || null, roles: {}, wide, fixedSpecies: null };
+  const first = re => { const i = nh.findIndex(x => re.test(x)); return i < 0 ? null : i; };
+  cfg.roles.date = first(/^date/);
+  if (wide.length) { cfg.layout = 'wide'; return cfg; }
+  cfg.layout = 'long';
+  cfg.roles.size = first(/^taille/); if (cfg.roles.size == null) cfg.roles.size = nh.findIndex(x => /\bcm\b/.test(x) && !/longueur/.test(x)); if (cfg.roles.size < 0) cfg.roles.size = null;
+  cfg.roles.species = first(/esp[eè]ce/); cfg.roles.weight = first(/poids|weight|^kg$/); cfg.roles.zone = first(/lieu|zone|spot|secteur/);
+  cfg.roles.lure = first(/leurre|strate/); cfg.roles.wpt = first(/wpt|waypoint|^point/); cfg.roles.hour = first(/heure/); cfg.roles.notes = first(/note|comment|remarque/);
+  cfg.lengthCol = first(/^longueur/);
+  if (cfg.roles.weight == null) {   // colonne de poids sans titre (ex. « 1,3 kg », « 830 gr »)
+    for (let c = 0; c < hdr.length; c++) { if (hdr[c]) continue; const vals = rows.slice(h + 1).map(r => (r || [])[c]).filter(v => v != null && v !== ''); if (vals.length && vals.every(v => typeof v === 'string' && /\d\s*(kg|kilos?|gr?)\b/i.test(v))) { cfg.roles.weight = c; break; } }
+  }
+  const sp = speciesOf(sheetName) || (cfg.roles.size != null ? speciesOf(hdr[cfg.roles.size]) : null) || (nh.map(speciesOf).find(Boolean) || null);
+  cfg.fixedSpecies = cfg.roles.species == null ? sp : null;
+  return cfg;
+}
+function extractSheet(rows, cfg) {
+  const out = [], rej = []; let cur = null, lieu = null, grp = {};
+  if (!cfg.ok || cfg.roles.date == null) return { catches: out, rejected: rej, warnings: [] };
+  const R = cfg.roles, cell = (row, i) => (i == null ? null : row[i]);
+  for (let r = cfg.headerRow + 1; r < rows.length; r++) {
+    const row = rows[r] || []; if (row.some(c => typeof c === 'string' && /^total/.test(strip(c).trim()))) break;
+    const d = toDateKey(row[R.date], cfg.defaultYear); if (d) { cur = d; lieu = null; }
+    const common = () => {
+      const z = cell(row, R.zone); if (typeof z === 'string' && z.trim()) lieu = z.trim();
+      if (cfg.lengthCol != null && typeof row[cfg.lengthCol] === 'string' && row[cfg.lengthCol].trim()) lieu = row[cfg.lengthCol].trim();
+      const lure = strip(cell(row, R.lure) || ''); let strata = ''; Object.keys(STRATA_KW).forEach(k => { if (!strata && STRATA_KW[k].some(w => hasWord(lure, w))) strata = k; });
+      if (!strata && lieu && /artist/.test(strip(lieu))) strata = 'artist';
+      const wp = cell(row, R.wpt);
+      return { weight: parseWeight(cell(row, R.weight)), strata, lieu, wpt: wp != null && wp !== '' ? String(wp).replace(/\D/g, '').padStart(3, '0') : '', hhmm: parseHour(cell(row, R.hour)), notes: (cell(row, R.notes) || '') + '' };
+    };
+    const push = (species, size, srcCol) => {
+      if (!cur) { rej.push({ row: r + 1, why: 'date manquante' }); return; }
+      const c = common(); const rec = { date: cur, species, size, weight: c.weight, lieu: c.lieu || '', zone: null, strata: species === 'Loup' ? c.strata : '', wpt: c.wpt, hhmm: c.hhmm, notes: c.notes, row: r + 1 };
+      if (cfg.fileYear && +cur.slice(0, 4) !== +cfg.fileYear) rec.otherYear = true;
+      out.push(rec); (grp[cur + '|' + species] = grp[cur + '|' + species] || { n: 0, decl: 0 }).n++;
+    };
+    if (cfg.layout === 'wide') { cfg.wide.forEach(w => { const v = row[w.col]; if (typeof v === 'number' && v > 0) push(w.species, v); else if (typeof v === 'string' && v.trim() && !/[a-z]/i.test(v)) { const x = parseFloat(v.replace(',', '.')); if (x > 0) push(w.species, x); else rej.push({ row: r + 1, why: 'taille illisible « ' + v + ' »' }); } }); continue; }
+    const v = cell(row, R.size); if (v == null || v === '') continue;
+    const x = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.'));
+    if (!(x > 0)) { rej.push({ row: r + 1, why: 'taille illisible « ' + v + ' »' }); continue; }
+    const sp = R.species != null ? speciesOf(row[R.species]) : cfg.fixedSpecies; if (!sp) { rej.push({ row: r + 1, why: 'espèce inconnue' }); continue; }
+    push(sp, x);
+  }
+  const nb = cfg.headers.findIndex(x => /nombre/.test(strip(x))), warnings = [];
+  if (nb >= 0 && cfg.layout === 'long') { // « n en nombre » déclaré sur la 1re ligne de chaque sortie
+    const decl = {}; let cd = null;
+    for (let r = cfg.headerRow + 1; r < rows.length; r++) { const row = rows[r] || []; if (row.some(c => typeof c === 'string' && /^total/.test(strip(c).trim()))) break; const d = toDateKey(row[R.date], cfg.defaultYear); if (d) cd = d; if (cd && typeof row[nb] === 'number') decl[cd] = row[nb]; }
+    Object.keys(decl).forEach(d => { const sp = cfg.fixedSpecies; const got = out.filter(o => o.date === d && (!sp || o.species === sp)).length; if (got && got !== decl[d]) warnings.push(d + ' : ' + decl[d] + ' annoncés, ' + got + ' tailles listées'); });
+  }
+  return { catches: out, rejected: rej, warnings };
+}
+const Pure = { strip, convertWords, prep, parseCatch, toDateKey, parseWeight, parseHour, zoneFromLieu, detectSheet, extractSheet, speciesOf, ROLE_LABELS, STRATA_KW };
+root.CPFeatures = Pure;
+if (typeof module !== 'undefined' && module.exports) module.exports = Pure;
+if (typeof document === 'undefined') return;
+
+/* =====================================================================
+   2. OUTILS DOM COMMUNS
+   ===================================================================== */
+const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CP = root.CP = root.CP || {}; CP.onRender = CP.onRender || [];
+const toast = m => CP.toast && CP.toast(m);
+const S = () => CP.state;
+const _libs = {};
+function loadScript(src) { return _libs[src] || (_libs[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { delete _libs[src]; rej(new Error('Impossible de charger ' + src)); }; document.head.appendChild(s); })); }
+function loadCss(href) { if (!_libs[href]) { _libs[href] = 1; const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l); } }
+const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+const today = () => CP.core.dateKey(Date.now());
+
+/* ---- Mode hors-ligne : service worker ---- */
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* =====================================================================
+   3. DICTÉE VOCALE
+   ===================================================================== */
+function fillForm(r) {
+  const set = (id, v) => { const e = $('#' + id); if (e && v != null && v !== '') { e.value = v; e.classList.add('filled'); setTimeout(() => e.classList.remove('filled'), 2500); } };
+  if (r.species) { set('fSpecies', r.species); $('#fSpecies').dispatchEvent(new Event('change')); }
+  set('fSize', r.size); set('fWeight', r.weight); set('fWater', r.water); set('fWpt', r.wpt); if (r.zoneId) set('fZone', r.zoneId); if (r.strata) set('fStrata', r.strata);
+  const chips = [r.species, r.size != null ? r.size + ' cm' : null, r.weight ? r.weight + ' kg' : null, r.zoneName, r.strata ? { surface: 'surface', artist: 'artist / poisson nageur', souple: 'souple' }[r.strata] : null, r.wpt ? 'point ' + r.wpt : null, r.water != null ? 'eau ' + r.water + ' °C' : null].filter(Boolean);
+  const miss = []; if (!r.species) miss.push('espèce'); if (r.size == null) miss.push('taille'); if (!r.zoneId) miss.push('zone (le GPS sera utilisé)');
+  $('#voiceResult').innerHTML = chips.length ? '<b>Compris :</b> ' + chips.map(esc).join(' · ') + (miss.length ? '<br><span style="color:var(--danger)">Manque : ' + miss.join(', ') + '</span>' : '') + '<br>Vérifiez les champs puis appuyez sur « Enregistrer la prise ».' : 'Rien de reconnu. Exemple : « Loup 48 cm, cassure, surface, stickbait, point 14, eau 17 degrés ».';
+}
+function analyse() { const t = $('#voiceText').value.trim(); if (!t) { toast('Écrivez ou dictez une phrase.'); return; } fillForm(parseCatch(t, S().zones)); }
+function setupVoice() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, btn = $('#btnVoice');
+  $('#btnParse').addEventListener('click', analyse);
+  $('#voiceText').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); analyse(); } });
+  btn.addEventListener('click', () => {
+    if (!SR || navigator.onLine === false) { $('#voiceText').focus(); toast(SR ? 'Hors-ligne : utilisez le micro du clavier, puis « Analyser ».' : 'Micro intégré indisponible : utilisez le micro du clavier, puis « Analyser ».'); return; }
+    const rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = false; rec.maxAlternatives = 1; btn.textContent = '🎤 Je vous écoute…';
+    rec.onresult = e => { $('#voiceText').value = e.results[0][0].transcript; analyse(); };
+    rec.onerror = e => toast('Micro : ' + (e.error === 'not-allowed' ? 'autorisation refusée' : e.error) + '. Vous pouvez dicter au clavier.');
+    rec.onend = () => { btn.textContent = '🎤 Dictée vocale'; };
+    try { rec.start(); } catch (e) { btn.textContent = '🎤 Dictée vocale'; }
+  });
+}
+
+/* =====================================================================
+   4. PHOTOS
+   ===================================================================== */
+async function compress(file, max, q) {
+  max = max || 800; q = q || 0.78; let bmp;
+  try { bmp = await createImageBitmap(file); } catch (e) { bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); }); }
+  const w0 = bmp.width, h0 = bmp.height, sc = Math.min(1, max / Math.max(w0, h0)), w = Math.round(w0 * sc), h = Math.round(h0 * sc), cv = document.createElement('canvas');
+  cv.width = w; cv.height = h; cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  return new Promise((res, rej) => cv.toBlob(b => b ? res({ blob: b, w, h }) : rej(new Error('compression impossible')), 'image/jpeg', q));
+}
+let pendingPhoto = null;
+CP.takePhoto = () => { const id = pendingPhoto; pendingPhoto = null; const p = $('#photoPrev'); if (p) p.innerHTML = ''; return id; };
+async function storePhoto(file) { const c = await compress(file); return CP.db.put('photos', { ts: Date.now(), blob: c.blob, w: c.w, h: c.h }).then(id => ({ id, size: c.blob.size })); }
+async function removePhotoById(id) { if (id != null) await CP.db.del('photos', id); }
+let _urls = [];
+function overlay(html, onClose) {
+  const o = document.createElement('div'); o.className = 'overlay'; o.innerHTML = '<div class="ovbox">' + html + '</div>';
+  const close = () => { o.remove(); onClose && onClose(); }; o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-close]')) close(); }); document.body.appendChild(o); return { el: o, close };
+}
+async function openViewer(photoId) {
+  const p = await CP.db.get('photos', photoId); if (!p) { toast('Photo introuvable.'); return; }
+  const c = S().catches.find(x => x.photoId === photoId), url = URL.createObjectURL(p.blob);
+  const cap = c ? esc(c.species) + ' ' + c.size + ' cm · ' + CP.core.fmtDateFr(c.date) : 'Photo du ' + new Date(p.ts).toLocaleDateString('fr-FR');
+  const ov = overlay('<img src="' + url + '" alt=""><p>' + cap + '</p><div class="row"><button class="btn danger small" data-del>Supprimer</button><button class="btn ghost small" data-close>Fermer</button></div>', () => URL.revokeObjectURL(url));
+  $('[data-del]', ov.el).addEventListener('click', async () => {
+    if (!confirm('Supprimer cette photo ?')) return; await removePhotoById(photoId);
+    const cc = S().catches.find(x => x.photoId === photoId); if (cc) { cc.photoId = null; await CP.saveCatch(cc); } ov.close(); CP.renderAll();
+  });
+}
+async function renderAlbum() {
+  const g = $('#albumGrid'); if (!g || !CP.db) return; _urls.forEach(u => URL.revokeObjectURL(u)); _urls = [];
+  const ps = (await CP.db.all('photos')).sort((a, b) => b.ts - a.ts);
+  if (!ps.length) { g.className = ''; g.innerHTML = '<p class="muted">Aucune photo. Ajoutez-en avec « 📷 Photo » sur une prise, ou le bouton 📷 du journal.</p>'; return; }
+  g.className = 'album'; g.innerHTML = ps.map(p => { const url = URL.createObjectURL(p.blob); _urls.push(url); const c = S().catches.find(x => x.photoId === p.id); return '<button class="ph" data-ph="' + p.id + '" aria-label="Voir la photo"><img src="' + url + '" alt=""><span>' + (c ? esc(c.species) + ' ' + c.size + ' cm' : '') + '</span></button>'; }).join('');
+}
+function setupPhotos() {
+  $('#fPhoto').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return; try {
+      if (pendingPhoto != null) await removePhotoById(pendingPhoto); const r = await storePhoto(f); pendingPhoto = r.id;
+      $('#photoPrev').innerHTML = '📷 Photo prête (' + Math.round(r.size / 1024) + ' Ko) · <button class="btn ghost small" id="btnPhotoDrop">retirer</button>';
+      $('#btnPhotoDrop').addEventListener('click', async () => { await removePhotoById(pendingPhoto); pendingPhoto = null; $('#photoPrev').innerHTML = ''; });
+    } catch (er) { toast('Photo impossible : ' + er.message); } e.target.value = '';
+  });
+  const pick = $('#journalList'), inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.hidden = true; document.body.appendChild(inp); let target = null;
+  pick.addEventListener('click', async e => {
+    const b = e.target.closest('[data-photo]'); if (!b) return; const c = S().catches.find(x => x.id === +b.dataset.photo); if (!c) return;
+    if (c.photoId) openViewer(c.photoId); else { target = c; inp.click(); }
+  });
+  inp.addEventListener('change', async () => {
+    const f = inp.files[0]; if (!f || !target) return; try { const r = await storePhoto(f); target.photoId = r.id; await CP.saveCatch(target); toast('Photo ajoutée'); CP.renderAll(); } catch (er) { toast('Photo impossible : ' + er.message); } inp.value = ''; target = null;
+  });
+  $('#albumGrid').addEventListener('click', e => { const b = e.target.closest('[data-ph]'); if (b) openViewer(+b.dataset.ph); });
+  $('.subtabs[data-group="carnet"]').addEventListener('click', e => { if (e.target.closest('[data-sub="album"]')) renderAlbum(); });
+  CP.onRender.push(() => { if ($('.subview[data-sub="album"]').classList.contains('active')) renderAlbum(); });
+}
+
+/* =====================================================================
+   5. ZONES, NOTES PRÉDICTIVES ET CARTE
+   ===================================================================== */
+const SAFETY_RULE = { violet: 'ponton', turquoise: 'vidourle', 'bleu-mer': 'espiguette' };
+const LV = { green: '🟢', orange: '🟠', red: '🔴' };
+function zoneScores() {
+  const st = S(), sim = CP.similar(15), good = sim.list.filter(x => x.score >= 0.4); let src, basis;
+  if (sim.hasMeteo && good.length >= 3) { src = good.flatMap(x => x.catches.map(c => [c, x.score])); basis = good.length + ' journées aux conditions proches'; } else { src = st.catches.map(c => [c, 1]); basis = 'tout votre historique (pas assez de météo comparable)'; }
+  const v = {}; src.forEach(([c, w]) => { if (!c.zone) return; const m = CP.core.isMaille(c, st.params), big = (c.species === 'Loup' && c.size >= 45) || (c.species === 'Daurade' && c.size >= 30); v[c.zone] = (v[c.zone] || 0) + w * (m ? 1 : 0.3) * (big ? 1.5 : 1); });
+  const mx = Math.max(0, ...Object.values(v)), stars = {}; Object.keys(v).forEach(z => { stars[z] = Math.max(1, Math.ceil(5 * v[z] / mx)); }); return { stars, basis };
+}
+function renderZones() {
+  const ul = $('#zoneList'); if (!ul || !CP.state) return; const st = S(); let note = $('#zoneNote'); if (!note) { note = document.createElement('p'); note.id = 'zoneNote'; note.className = 'muted'; ul.parentNode.insertBefore(note, ul); }
+  const sc = zoneScores(); let saf = null; try { const B = CP.buildBriefing(CP.targetDay()); saf = B && B.saf; } catch (e) {}
+  note.textContent = 'Note de 1 à 5 ★ d\'après ' + sc.basis + '. « — » = pas encore de prise dans cette zone.';
+  ul.innerHTML = st.zones.map(z => {
+    const stars = sc.stars[z.id], rule = SAFETY_RULE[z.id] || 'kayak', lv = saf && saf[rule] ? LV[saf[rule].level] + ' ' : '';
+    return '<li data-z="' + esc(z.id) + '"><i style="background:' + esc(z.color) + '"></i><div class="zinfo"><b>' + esc(z.name) + '</b>' + (z.provisional ? ' <small class="muted">(à positionner)</small>' : '') + '<div class="zmeta">' + lv + (stars ? '<span class="zstars">' + '★'.repeat(stars) + '☆'.repeat(5 - stars) + '</span>' : '<span class="muted">—</span>') + '</div></div>' +
+      '<div class="zbtns"><button class="btn ghost small" data-act="go" aria-label="Voir sur la carte">🔎</button><button class="btn ghost small" data-act="draw" aria-label="Tracer la zone">✎</button><button class="btn ghost small" data-act="center" aria-label="Placer le centre">📍</button><button class="btn ghost small" data-act="kw" aria-label="Mots-clés vocaux">🏷️</button></div></li>' +
+      '<li class="zkw" data-kwfor="' + esc(z.id) + '" hidden><label>Mots-clés vocaux (séparés par des virgules)<input class="field" value="' + esc((z.kw || []).join(', ')) + '"></label>' + (/^z\d+$/.test(z.id) ? '<button class="btn danger small" data-act="delzone">Supprimer cette zone</button>' : '') + '</li>';
+  }).join('');
+}
+let map = null, zoneLayer = null, catchLayer = null, base = {}, baseName = 'sat', edit = null, me = null;
+async function ensureMap() {
+  if (map) { map.invalidateSize(); return map; }
+  loadCss('leaflet.css'); await loadScript('leaflet.js'); const el = $('#map'); el.className = 'map'; el.textContent = '';
+  map = L.map(el, { zoomControl: true }).setView([43.56, 4.11], 13);
+  base.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagerie © Esri' });
+  base.plan = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+  base[baseName].addTo(map); zoneLayer = L.layerGroup().addTo(map); catchLayer = L.layerGroup().addTo(map);
+  map.on('click', onMapClick); drawMap(); return map;
+}
+function drawMap() {
+  if (!map) return; zoneLayer.clearLayers(); catchLayer.clearLayers(); const st = S(), pts = [];
+  st.zones.forEach(z => {
+    if (z.polygon && z.polygon.length >= 3) { const ll = z.polygon.map(p => [p.lat, p.lon]); L.polygon(ll, { color: z.color, weight: 2, fillOpacity: 0.35 }).bindTooltip(z.name).addTo(zoneLayer); ll.forEach(p => pts.push(p)); }
+    else { L.circleMarker([z.lat, z.lon], { radius: 11, color: z.color, weight: 3, dashArray: '4 3', fillOpacity: 0.25 }).bindTooltip(z.name + (z.provisional ? ' (à positionner)' : '')).addTo(zoneLayer); pts.push([z.lat, z.lon]); }
+  });
+  st.catches.filter(c => c.lat != null && c.lon != null).slice(0, 300).forEach(c => { const z = st.zones.find(q => q.id === c.zone); L.circleMarker([c.lat, c.lon], { radius: 5, color: '#fff', weight: 1, fillColor: z ? z.color : '#888', fillOpacity: 0.95 }).bindPopup(esc(c.species) + ' ' + c.size + ' cm · ' + CP.core.fmtDateFr(c.date)).addTo(catchLayer); });
+  if (!drawMap.fitted && pts.length) { drawMap.fitted = true; map.fitBounds(L.latLngBounds(pts).pad(0.15)); }
+}
+function tools(html) { $('#mapTools').innerHTML = html || ''; $('#mapTools').hidden = !html; }
+function startEdit(z, mode) {
+  ensureMap().then(() => {
+    edit = { id: z.id, mode, pts: [], layer: L.layerGroup().addTo(map) };
+    const draw = () => tools(mode === 'poly' ? '<b>Tracer « ' + esc(z.name) + ' »</b> : touchez la carte pour chaque coin (' + edit.pts.length + ' point' + (edit.pts.length > 1 ? 's' : '') + ').<div class="row"><button class="btn small" data-mt="done"' + (edit.pts.length < 3 ? ' disabled' : '') + '>Terminer</button><button class="btn ghost small" data-mt="undo">Retirer le dernier</button><button class="btn ghost small" data-mt="cancel">Annuler</button></div>' : '<b>Centre de « ' + esc(z.name) + ' »</b> : touchez la carte à l\'endroit voulu.<div class="row"><button class="btn ghost small" data-mt="cancel">Annuler</button></div>');
+    edit.redraw = draw; draw(); CP.showTab('carte'); $('#map').scrollIntoView({ block: 'center' });
+  });
+}
+function endEdit() { if (edit && edit.layer) edit.layer.remove(); edit = null; tools(''); }
+async function commitZone(id, patch) { const zones = S().zones.map(z => z.id === id ? Object.assign({}, z, patch, { provisional: false }) : z); await CP.saveZones(zones); drawMap(); }
+function onMapClick(e) {
+  if (!edit) return; const z = S().zones.find(q => q.id === edit.id); if (!z) return;
+  if (edit.mode === 'center') { commitZone(z.id, { lat: e.latlng.lat, lon: e.latlng.lng }).then(() => { toast('Centre enregistré'); endEdit(); }); return; }
+  edit.pts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); edit.layer.clearLayers();
+  L.polyline(edit.pts.map(p => [p.lat, p.lon]), { color: z.color, weight: 3 }).addTo(edit.layer); edit.pts.forEach(p => L.circleMarker([p.lat, p.lon], { radius: 5, color: z.color, fillOpacity: 1 }).addTo(edit.layer)); edit.redraw();
+}
+function setupMap() {
+  document.addEventListener('cp:tab', e => { if (e.detail === 'carte') ensureMap().then(() => { setTimeout(() => map.invalidateSize(), 50); drawMap(); }).catch(er => { $('#map').textContent = 'Carte indisponible : ' + er.message; }); });
+  $$('[data-map]').forEach(b => b.addEventListener('click', async () => {
+    baseName = b.dataset.map; $$('[data-map]').forEach(x => { x.classList.toggle('active', x === b); x.classList.toggle('ghost', x !== b); });
+    if (map) { Object.keys(base).forEach(k => map.removeLayer(base[k])); base[baseName].addTo(map); base[baseName].bringToBack(); }
+  }));
+  $('#mapTools').addEventListener('click', async e => {
+    const b = e.target.closest('[data-mt]'); if (!b) return; const a = b.dataset.mt;
+    if (a === 'cancel') endEdit(); else if (a === 'undo' && edit) { edit.pts.pop(); edit.layer.clearLayers(); const z = S().zones.find(q => q.id === edit.id); if (edit.pts.length) { L.polyline(edit.pts.map(p => [p.lat, p.lon]), { color: z.color, weight: 3 }).addTo(edit.layer); } edit.redraw(); }
+    else if (a === 'done' && edit && edit.pts.length >= 3) { const pts = edit.pts, lat = pts.reduce((s, p) => s + p.lat, 0) / pts.length, lon = pts.reduce((s, p) => s + p.lon, 0) / pts.length; await commitZone(edit.id, { polygon: pts, lat, lon }); toast('Zone enregistrée'); endEdit(); }
+    else if (a === 'create') {
+      const name = $('#nzName').value.trim(); if (!name) { toast('Donnez un nom à la zone.'); return; }
+      const z = { id: 'z' + Date.now(), name, color: $('#nzColor').value, kw: [name.toLowerCase()], lat: map ? map.getCenter().lat : 43.56, lon: map ? map.getCenter().lng : 4.11, polygon: null, provisional: true };
+      await CP.saveZones(S().zones.concat([z])); tools(''); startEdit(z, 'poly');
+    }
+  });
+  $('#btnAddZone').addEventListener('click', () => { CP.showTab('carte'); tools('<b>Nouvelle zone</b><label>Nom<input id="nzName" class="field" placeholder="Ex. : Pointe du phare"></label><label>Couleur<input id="nzColor" class="field" type="color" value="#F97316" style="padding:2px"></label><div class="row"><button class="btn small" data-mt="create">Créer et tracer</button><button class="btn ghost small" data-mt="cancel">Annuler</button></div>'); });
+  $('#btnLocate').addEventListener('click', async () => {
+    const pos = await CP.getPosition(); if (!pos) { toast('Position indisponible (autorisez la localisation).'); return; } await ensureMap();
+    if (me) me.remove(); me = L.circleMarker([pos.lat, pos.lon], { radius: 8, color: '#fff', weight: 2, fillColor: '#2563EB', fillOpacity: 1 }).addTo(map); map.setView([pos.lat, pos.lon], Math.max(map.getZoom(), 16));
+    const r = CP.core.assignZone(pos, S().zones); if (r) toast('Vous êtes dans / près de : ' + r.zone.name + (r.dist ? ' (' + r.dist + ' m)' : ''));
+  });
+  const list = $('#zoneList');
+  list.addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return; const li = b.closest('li'), id = (li.dataset.z || li.dataset.kwfor), z = S().zones.find(q => q.id === id); if (!z) return;
+    if (b.dataset.act === 'kw') { const k = $('[data-kwfor="' + id + '"]', list); k.hidden = !k.hidden; }
+    else if (b.dataset.act === 'draw') startEdit(z, 'poly'); else if (b.dataset.act === 'center') startEdit(z, 'center');
+    else if (b.dataset.act === 'go') { CP.showTab('carte'); await ensureMap(); setTimeout(() => { map.invalidateSize(); if (z.polygon) map.fitBounds(L.latLngBounds(z.polygon.map(p => [p.lat, p.lon])).pad(0.3)); else map.setView([z.lat, z.lon], 16); }, 80); }
+    else if (b.dataset.act === 'delzone') { if (confirm('Supprimer la zone « ' + z.name + ' » ? Les prises déjà classées gardent leur zone.')) await CP.saveZones(S().zones.filter(q => q.id !== id)); }
+  });
+  list.addEventListener('change', async e => { const li = e.target.closest('[data-kwfor]'); if (!li) return; const kw = e.target.value.split(',').map(x => x.trim()).filter(Boolean); await CP.saveZones(S().zones.map(z => z.id === li.dataset.kwfor ? Object.assign({}, z, { kw }) : z)); toast('Mots-clés enregistrés'); });
+  CP.zonesUI = renderZones; CP.onRender.push(() => { renderZones(); drawMap(); });
+}
+
+/* =====================================================================
+   6. IMPORT GPX
+   ===================================================================== */
+function parseGpx(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml'); if (doc.querySelector('parsererror')) throw new Error('fichier GPX illisible');
+  return [...doc.getElementsByTagName('wpt')].map(w => { const g = n => { const e = w.getElementsByTagName(n)[0]; return e ? e.textContent.trim() : ''; }; const nm = g('name'), t = Date.parse(g('time')); return { lat: parseFloat(w.getAttribute('lat')), lon: parseFloat(w.getAttribute('lon')), name: nm, num: (nm.match(/\d+/) || [''])[0].replace(/^0+(?=\d)/, ''), time: isNaN(t) ? null : t }; }).filter(w => isFinite(w.lat) && isFinite(w.lon));
+}
+async function importGpx(file) {
+  const wpts = parseGpx(await file.text()), st = S(), used = new Set(); let matched = 0, byNum = 0, byTime = 0; const lost = [];
+  for (const w of wpts) {
+    let c = null;
+    if (w.num) c = st.catches.find(x => !used.has(x.id) && x.wpt && x.wpt.replace(/^0+(?=\d)/, '') === w.num && (!w.time || Math.abs(x.ts - w.time) < 36 * 3600000));
+    if (c) byNum++;
+    if (!c && w.time) { c = st.catches.find(x => !used.has(x.id) && Math.abs(x.ts - w.time) <= 10 * 60000); if (c) byTime++; }
+    if (!c) { lost.push(w); continue; }
+    used.add(c.id); matched++; c.lat = w.lat; c.lon = w.lon; const r = CP.core.assignZone({ lat: w.lat, lon: w.lon }, st.zones);
+    if (r) { c.zone = r.zone.id; c.zoneNote = r.confirm ? 'à confirmer (' + r.dist + ' m)' : ''; } await CP.saveCatch(c);
+  }
+  $('#gpxReport').innerHTML = '<b>' + wpts.length + ' points lus</b> : ' + matched + ' rapprochés de vos prises (' + byNum + ' par numéro, ' + byTime + ' par heure), ' + lost.length + ' sans prise correspondante' + (lost.length ? ' : ' + lost.slice(0, 12).map(w => esc(w.name || '?')).join(', ') + (lost.length > 12 ? '…' : '') : '') + '.';
+  toast(matched + ' prises placées sur la carte'); CP.renderAll();
+}
+
+/* =====================================================================
+   7. IMPORT EXCEL
+   ===================================================================== */
+let imp = null;
+function summarizeImp() {
+  const by = {}; imp.sheets.forEach(s => { if (!s.include) return; s.res.catches.forEach(c => { const d = imp.fix && c.otherYear ? imp.fileYear + c.date.slice(4) : c.date; const k = d.slice(0, 4) + ' · ' + c.species; by[k] = (by[k] || 0) + 1; }); });
+  return by;
+}
+function renderImport() {
+  const box = $('#importPreview'); box.className = ''; const hdrOpts = (s, sel) => '<option value="">—</option>' + s.cfg.headers.map((h, i) => '<option value="' + i + '"' + (sel === i ? ' selected' : '') + '>' + esc((i + 1) + '. ' + (h || '(sans titre)')) + '</option>').join('');
+  const other = imp.sheets.reduce((n, s) => n + (s.include ? s.res.catches.filter(c => c.otherYear).length : 0), 0), by = summarizeImp(), total = Object.values(by).reduce((a, b) => a + b, 0);
+  box.innerHTML = '<p><b>' + esc(imp.fileName) + '</b> · année du fichier : <input id="impYear" class="field" style="width:6em;display:inline-block;min-height:36px" type="number" value="' + (imp.fileYear || '') + '"></p>' +
+    imp.sheets.map((s, si) => '<div class="impsheet"><label class="shead"><input type="checkbox" data-inc="' + si + '" ' + (s.include ? 'checked' : '') + (s.cfg.ok ? '' : ' disabled') + '> <span>Feuille « ' + esc(s.cfg.name) + ' » : ' + (s.cfg.ok ? s.res.catches.length + ' prises' + (s.cfg.layout === 'wide' ? ' (colonnes par espèce)' : '') : 'non reconnue') + '</span></label>' +
+      '<details ' + (s.cfg.ok ? '' : 'open') + '><summary>Colonnes et détails</summary>' +
+      (s.cfg.ok ? (s.cfg.layout === 'long' ? '<div class="grid2">' + Object.keys(ROLE_LABELS).map(r => '<label>' + ROLE_LABELS[r] + '<select class="field" data-sheet="' + si + '" data-role="' + r + '">' + hdrOpts(s, s.cfg.roles[r]) + '</select></label>').join('') +
+        (s.cfg.roles.species == null ? '<label>Espèce de la feuille<select class="field" data-sheet="' + si + '" data-role="fixed"><option value="">— à choisir —</option>' + ['Loup', 'Daurade', 'Seiche'].map(x => '<option' + (s.cfg.fixedSpecies === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>' : '') + '</div>' : '<p class="muted">Colonnes détectées par espèce : ' + s.cfg.wide.map(w => esc(w.species + ' (col. ' + (w.col + 1) + ')')).join(', ') + '.</p>') : '<p class="muted">' + esc(s.cfg.reason || '') + '</p>') +
+      (s.res.warnings.length ? '<p class="muted">⚠️ ' + s.res.warnings.slice(0, 8).map(esc).join('<br>⚠️ ') + '</p>' : '') + (s.res.rejected.length ? '<p class="muted">Lignes ignorées : ' + s.res.rejected.slice(0, 8).map(x => 'ligne ' + x.row + ' (' + esc(x.why) + ')').join(', ') + (s.res.rejected.length > 8 ? '…' : '') + '</p>' : '') + '</details></div>').join('') +
+    '<div class="item"><b>À importer : ' + total + ' prises</b><br>' + (Object.keys(by).sort().map(k => esc(k) + ' : ' + by[k]).join('<br>') || '<span class="muted">rien de reconnu</span>') + '</div>' +
+    (other ? '<label class="warn"><input type="checkbox" id="impFix" ' + (imp.fix ? 'checked' : '') + '> ' + other + ' prises ont une date d\'une autre année que le fichier (' + imp.fileYear + '). Cocher pour les ramener à ' + imp.fileYear + ' (utile si c\'est une faute de frappe).</label>' : '') +
+    '<div class="row"><button class="btn" id="btnImpGo"' + (total ? '' : ' disabled') + '>Importer ' + total + ' prises</button><button class="btn ghost" id="btnImpCancel">Annuler</button></div><p class="muted">Les prises déjà présentes (même date, espèce et taille) ne sont pas ajoutées deux fois.</p>';
+}
+function reparse(si) { const s = imp.sheets[si]; s.res = extractSheet(s.rows, s.cfg); }
+async function openExcel(file) {
+  const box = $('#importPreview'); box.className = 'placeholder'; box.textContent = 'Lecture du fichier…';
+  try {
+    await loadScript('xlsx.full.min.js'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }), ym = /(20\d\d)/.exec(file.name), fileYear = ym ? +ym[1] : new Date().getFullYear();
+    imp = { fileName: file.name, fileYear, fix: false, sheets: wb.SheetNames.map(n => { const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null, blankrows: true }), cfg = detectSheet(rows, n, fileYear), s = { rows, cfg, include: cfg.ok }; s.res = extractSheet(rows, cfg); return s; }) };
+    renderImport();
+  } catch (e) { box.className = 'placeholder'; box.textContent = 'Fichier illisible : ' + e.message; }
+}
+function setupImport() {
+  $('#xlsxInput').addEventListener('change', e => { const f = e.target.files[0]; if (f) openExcel(f); e.target.value = ''; });
+  const box = $('#importPreview');
+  box.addEventListener('change', e => {
+    if (!imp) return; const t = e.target;
+    if (t.id === 'impYear') { imp.fileYear = +t.value || imp.fileYear; imp.sheets.forEach((s, i) => { s.cfg.defaultYear = imp.fileYear; s.cfg.fileYear = imp.fileYear; reparse(i); }); }
+    else if (t.id === 'impFix') imp.fix = t.checked; else if (t.dataset.inc != null) imp.sheets[+t.dataset.inc].include = t.checked;
+    else if (t.dataset.role) { const s = imp.sheets[+t.dataset.sheet]; if (t.dataset.role === 'fixed') s.cfg.fixedSpecies = t.value || null; else s.cfg.roles[t.dataset.role] = t.value === '' ? null : +t.value; reparse(+t.dataset.sheet); }
+    renderImport();
+  });
+  box.addEventListener('click', async e => {
+    if (e.target.id === 'btnImpCancel') { imp = null; box.className = 'placeholder'; box.textContent = 'Aperçu et correspondance des colonnes'; return; }
+    if (e.target.id !== 'btnImpGo' || !imp) return; const st = S(), list = [];
+    imp.sheets.forEach(s => { if (!s.include) return; s.res.catches.forEach(c => { let date = c.date; if (imp.fix && c.otherYear) date = imp.fileYear + date.slice(4); list.push(Object.assign({}, c, { date, zone: zoneFromLieu(c.lieu, st.zones) })); }); });
+    try { const r = await CP.importPrises({ catches: list }); box.className = 'placeholder'; box.textContent = r.added + ' prises ajoutées, ' + r.dup + ' déjà présentes.'; imp = null; toast(r.added + ' prises ajoutées'); CP.renderAll(); if (r.added && navigator.onLine) { CP.enrichSay('Récupération de la météo…'); CP.enrich(); } }
+    catch (er) { toast('Import impossible : ' + er.message); }
+  });
+}
+
+/* =====================================================================
+   8. EXPORT, SAUVEGARDE, RESTAURATION
+   ===================================================================== */
+function catchRows() {
+  const st = S(), zn = id => { const z = st.zones.find(x => x.id === id); return z ? z.name : ''; };
+  return st.catches.slice().sort((a, b) => a.ts - b.ts).map(c => ({ 'Date': c.date, 'Heure': c.hhmm || '', 'Espèce': c.species, 'Taille (cm)': c.size, 'Poids (kg)': c.weight != null ? c.weight : '', 'Poids estimé': c.weightEst ? 'oui' : '', 'Zone': zn(c.zone), 'Leurre (strate)': c.strata || '', 'Eau (°C)': c.water != null ? c.water : '', 'Point GPS': c.wpt || '', 'Courant': c.current || '', 'Vent (km/h)': c.meteo ? Math.round(c.meteo.wind) : '', 'Rafales (km/h)': c.meteo ? Math.round(c.meteo.gust) : '', 'Direction (°)': c.meteo ? Math.round(c.meteo.dir) : '', 'Pression (hPa)': c.meteo ? Math.round(c.meteo.press) : '', 'Âge lune (j)': c.moonAge != null ? c.moonAge : '', 'Latitude': c.lat != null ? c.lat : '', 'Longitude': c.lon != null ? c.lon : '', 'Notes': c.notes || '' }));
+}
+async function buildXlsx() {
+  await loadScript('xlsx.full.min.js'); const st = S(), wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(catchRows()), 'Prises');
+  const sess = (await CP.db.all('sessions')).sort((a, b) => a.start - b.start).map(s => ({ 'Début': new Date(s.start).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }), 'Mode': s.mode, 'Durée (min)': s.cpue ? s.cpue.minutes : '', 'Distance (km)': +(s.dist || 0).toFixed(2), 'Étoiles': s.stars, 'Prises maillées': s.cpue ? s.cpue.mailles : '', 'Maillées / heure': s.cpue && s.cpue.perHour != null ? +s.cpue.perHour.toFixed(2) : '', 'Maillées / km': s.cpue && s.cpue.perKm != null ? +s.cpue.perKm.toFixed(2) : '', 'Bredouille': s.blank ? 'oui' : '' }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sess.length ? sess : [{ 'Info': 'Aucune session enregistrée' }]), 'Sessions');
+  const years = [...new Set(st.catches.map(c => c.date.slice(0, 4)))].sort(), wp = { loup: st.params.weight.loup, daurade: st.params.weight.daurade }, cum = [];
+  years.forEach(y => ['Loup', 'Daurade'].forEach(sp => { const cs = st.catches.filter(c => c.date.slice(0, 4) === y && c.species === sp); if (!cs.length) return; const kg = cs.reduce((t, c) => t + (c.weight > 0 ? c.weight : (CP.core.estWeightKg(sp, c.size, wp) || 0)), 0); cum.push({ 'Année': y, 'Espèce': sp, 'Nombre': cs.length, 'Longueur cumulée (m)': +(cs.reduce((t, c) => t + c.size, 0) / 100).toFixed(2), 'Poids cumulé (kg, en partie estimé)': +kg.toFixed(2) }); }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cum.length ? cum : [{ 'Info': 'Aucune prise' }]), 'Cumuls');
+  return new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+async function buildZip() {
+  await loadScript('jszip.min.js'); const st = S(), z = new JSZip(), photos = await CP.db.all('photos'), sessions = await CP.db.all('sessions');
+  z.file('prises.json', JSON.stringify(st.catches)); z.file('sessions.json', JSON.stringify(sessions));
+  z.file('config.json', JSON.stringify({ version: 1, saved: new Date().toISOString(), params: st.params, zones: st.zones, extras: st.extras || {}, fiche: st.fiche || null }));
+  const idx = []; photos.forEach(p => { z.file('photos/' + p.id + '.jpg', p.blob); idx.push({ id: p.id, ts: p.ts, w: p.w, h: p.h }); }); z.file('photos.json', JSON.stringify(idx));
+  z.file('prises.xlsx', await buildXlsx());
+  return z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+}
+async function markSaved(kind) { await CP.db.cfgSet('unsaved', 0); await CP.db.cfgSet('lastBackup', { at: Date.now(), kind }); showBackup(); }
+async function showBackup() { const lb = await CP.db.cfgGet('lastBackup', null), n = await CP.db.cfgGet('unsaved', 0); $('#backupStatus').textContent = lb ? 'Dernière sauvegarde : ' + new Date(lb.at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' }) + ' (' + lb.kind + ')' + (n ? ' · ' + n + ' prise(s) ajoutée(s) depuis.' : '.') : 'Aucune sauvegarde pour l\'instant.' + (n ? ' ' + n + ' prise(s) non sauvegardée(s).' : ''); }
+async function shareFile(blob, name, type) {
+  const f = new File([blob], name, { type });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
+  download(blob, name); return true;
+}
+function setupBackup() {
+  const stamp = () => today();
+  $('#btnExportXlsx').addEventListener('click', async e => { const b = e.target; b.disabled = true; try { download(await buildXlsx(), 'carnet-peche-' + stamp() + '.xlsx'); await markSaved('Excel'); toast('Export Excel prêt'); } catch (er) { toast('Export impossible : ' + er.message); } b.disabled = false; });
+  $('#btnExportZip').addEventListener('click', async e => { const b = e.target; b.disabled = true; try { download(await buildZip(), 'carnet-peche-' + stamp() + '.zip'); await markSaved('zip'); toast('Sauvegarde téléchargée'); } catch (er) { toast('Sauvegarde impossible : ' + er.message); } b.disabled = false; });
+  $('#btnShareBackup').addEventListener('click', async e => { const b = e.target; b.disabled = true; try { if (await shareFile(await buildZip(), 'carnet-peche-' + stamp() + '.zip', 'application/zip')) { await markSaved('partagée'); toast('Sauvegarde envoyée'); } } catch (er) { toast('Partage impossible : ' + er.message); } b.disabled = false; });
+  $('#restoreInput').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      await loadScript('jszip.min.js'); const z = await JSZip.loadAsync(f), pr = JSON.parse(await z.file('prises.json').async('string')), st = S();
+      if (!confirm('Remplacer les données de ce téléphone (' + st.catches.length + ' prises) par celles de la sauvegarde (' + pr.length + ' prises) ?')) return;
+      const ses = z.file('sessions.json') ? JSON.parse(await z.file('sessions.json').async('string')) : [], cfg = z.file('config.json') ? JSON.parse(await z.file('config.json').async('string')) : {}, idx = z.file('photos.json') ? JSON.parse(await z.file('photos.json').async('string')) : [];
+      for (const s of ['prises', 'sessions', 'photos']) await CP.db.clear(s);
+      for (const c of pr) await CP.db.put('prises', c); for (const s of ses) await CP.db.put('sessions', s);
+      for (const p of idx) { const fl = z.file('photos/' + p.id + '.jpg'); if (fl) await CP.db.put('photos', { id: p.id, ts: p.ts, w: p.w, h: p.h, blob: await fl.async('blob') }); }
+      if (cfg.params) await CP.db.cfgSet('params', cfg.params); if (cfg.zones) await CP.db.cfgSet('zones', cfg.zones); if (cfg.extras) await CP.db.cfgSet('extras', cfg.extras);
+      await CP.reload(); await markSaved('restaurée'); toast('Sauvegarde restaurée : ' + pr.length + ' prises');
+    } catch (er) { toast('Restauration impossible : ' + er.message); }
+  });
+  showBackup(); CP.onRender.push(showBackup);
+}
+
+/* =====================================================================
+   9. DÉMARRAGE
+   ===================================================================== */
+function init() {
+  setupVoice(); setupPhotos(); setupMap(); setupImport(); setupBackup();
+  $('#gpxInput').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await importGpx(f); } catch (er) { $('#gpxReport').textContent = 'Import GPX impossible : ' + er.message; } });
+  renderZones();
+}
+if (CP.ready) init(); else document.addEventListener('cp:ready', init, { once: true });
+})(typeof window !== 'undefined' ? window : globalThis);
