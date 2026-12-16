@@ -1,0 +1,552 @@
+/* engine.js — Bloc 2 : IndexedDB, étoiles, poids, météo, lune, niveau d'eau, CPUE, session.
+   La partie "cœur" (calculs) est pure et testable ; la partie DOM n'est activée que dans un navigateur. */
+(function (root) {
+'use strict';
+
+/* ============ 1. PARAMÈTRES PAR DÉFAUT (tous modifiables dans Outils > Réglages) ============ */
+const DEFAULTS = {
+  maille: { loup: 30, daurade: 23 },
+  weight: { loup: { a: 0.0080, b: 3.03 }, daurade: { a: 0.0166, b: 2.98 } },   // W(g) = a * L(cm)^b
+  tide: {
+    amp: { M2: 3.0, S2: 1.5, K1: 2.5, O1: 1.2 },       // cm, valeurs modestes à calibrer
+    lag: { M2: 0, S2: 0, K1: 0, O1: 0 },               // degrés
+    baro: 1.0,                                          // cm par hPa d'écart à 1013,25 (baromètre inversé)
+    windK: 0.01,                                        // cm par (km/h)² de vent vers/depuis la côte
+    onshoreFrom: 170,                                   // direction d'où vient un vent "de mer" (S-SE) à La Grande-Motte
+    weak: 0.6, strong: 1.5                              // seuils de pente (cm/h) : faible < weak < moyen < strong
+  },
+  lat: 43.56, lon: 4.085
+};
+const RECORDS_SEED = [
+  { species: 'Loup', size: 63, weight: 2.2, date: '2023-09-10', note: 'Kayak Ponant' },
+  { species: 'Daurade', size: 43, weight: null, date: '2022-06-06', note: 'provisoire' },
+  { species: 'Daurade', size: 42, weight: null, date: '2024-07-10', note: '' },
+  { species: 'Daurade', size: 41, weight: null, date: '2024-07-02', note: '' }
+];
+const ZONES_DEFAULT = [
+  { id: 'violet',    name: 'Port Grégau Belambra',        color: '#8B5CF6', kw: ['port grégau','grégau','belambra','ponton','violet'], lat: 43.5600, lon: 4.0990 },
+  { id: 'vert-fonce',name: '2x2 voies et parking voile',  color: '#15803D', kw: ['2x2 voies','deux fois deux','parking voile','windsurf','vert foncé'], lat: 43.5640, lon: 4.1100 },
+  { id: 'rouge',     name: 'Abîmes et planches',          color: '#DC2626', kw: ['abîmes','abimes','planches','planches bouchon','vif abimes','rouge'], lat: 43.5530, lon: 4.1020 },
+  { id: 'jaune',     name: 'Chevaux bouées milieu',       color: '#EAB308', kw: ['chevaux','bouées','milieu','centre','jaune'], lat: 43.5565, lon: 4.1150 },
+  { id: 'noir',      name: 'Filets virage',               color: '#1E293B', kw: ['filets','virage','coude','noir'], lat: 43.5520, lon: 4.1300 },
+  { id: 'vert-fluo', name: 'Cassure terrain de foot',     color: '#22C55E', kw: ['cassure','terrain de foot','foot','vert fluo'], lat: 43.5585, lon: 4.1350 },
+  { id: 'turquoise', name: 'Canal du Vidourle (Bassine)', color: '#06B6D4', kw: ['bassine','bassine artist','canal','canal du vidourle','vidourle','port de pêche'], lat: 43.5640, lon: 4.1380 },
+  { id: 'bleu-mer',  name: "Plage de l'Espiguette",       color: '#0284C7', kw: ['espiguette','plage','phare','port camargue','bord'], lat: 43.4900, lon: 4.1350 }
+].map(z => Object.assign({ polygon: null, provisional: true }, z));
+
+function deepMerge(base, over) {
+  const out = Array.isArray(base) ? base.slice() : Object.assign({}, base);
+  if (over && typeof over === 'object') {
+    Object.keys(over).forEach(k => {
+      out[k] = (base && typeof base[k] === 'object' && base[k] && !Array.isArray(base[k]) && over[k] && typeof over[k] === 'object')
+        ? deepMerge(base[k], over[k]) : over[k];
+    });
+  }
+  return out;
+}
+
+/* ============ 2. TEMPS (Europe/Paris) ============ */
+const TZ = 'Europe/Paris';
+const pad = n => String(n).padStart(2, '0');
+const fmtParts = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function parisParts(ms) { const o = {}; fmtParts.formatToParts(new Date(ms)).forEach(p => o[p.type] = p.value); return { y: +o.year, m: +o.month, d: +o.day, h: +o.hour, mi: +o.minute }; }
+function dateKey(ms) { const p = parisParts(ms); return p.y + '-' + pad(p.m) + '-' + pad(p.d); }
+function parisOffsetMin(ms) { const p = parisParts(ms); return (Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi) - Math.floor(ms / 60000) * 60000) / 60000; }
+function dayStartMs(key) {
+  const [y, m, d] = key.split('-').map(Number); const base = Date.UTC(y, m - 1, d);
+  const t = base - parisOffsetMin(base) * 60000; return base - parisOffsetMin(t) * 60000;
+}
+function addDays(key, n) { const [y, m, d] = key.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); }
+const timeFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+const fmtTime = ms => timeFmt.format(ms);
+const hourOf = ms => { const p = parisParts(ms); return p.h + p.mi / 60; };
+const fmtDateFr = key => { const [y, m, d] = key.split('-'); return d + '/' + m + '/' + y; };
+function catchTs(date, hhmm) { const h = hhmm ? (+hhmm.split(':')[0] + (+hhmm.split(':')[1] || 0) / 60) : 7; return dayStartMs(date) + Math.round(h * 3600000); }
+
+/* ============ 3. ÉTOILES, CATÉGORIES, POIDS ============ */
+const cnt = (p, f) => p.filter(f).length;
+function starsLoup(p, maille) {
+  maille = maille || 30; const m = cnt(p, x => x >= maille), n = cnt(p, x => x < maille);
+  if (m >= 5 || p.some(x => x >= 45)) return 4;
+  if ((m >= 2 && m <= 4) || p.some(x => x >= 35)) return 3;
+  if (m === 1 || n >= 10) return 2;
+  if (n >= 1) return 1; return 0;
+}
+function starsDaurade(p, maille) {
+  maille = maille || 23; const m = cnt(p, x => x >= maille), g = cnt(p, x => x >= 30), n = cnt(p, x => x < maille);
+  if (m > 10 || g >= 2 || p.some(x => x >= 40)) return 4;
+  if (m >= 2 || g >= 1) return 3;
+  if (m === 1 || n >= 10) return 2;
+  if (n >= 1) return 1; return 0;
+}
+function starsSeiche(p) {                       // les < 12 cm ne comptent pas dans les seuils de nombre
+  const big = p.filter(x => x >= 12);
+  if (big.length > 5 || p.some(x => x > 23)) return 4;
+  if (big.length >= 3 || p.some(x => x > 18)) return 3;
+  if (big.length >= 1) return 2;
+  return p.length ? 1 : 0;
+}
+function sessionStars(catches, params) {
+  const ml = params ? params.maille.loup : 30, md = params ? params.maille.daurade : 23;
+  const by = sp => catches.filter(c => c.species === sp && c.size > 0).map(c => c.size);
+  return Math.max(starsLoup(by('Loup'), ml), starsDaurade(by('Daurade'), md), starsSeiche(by('Seiche')));
+}
+function category(species, size, params) {
+  if (species === 'Loup') { const m = params.maille.loup; return size < m ? 'Non maillé' : size < 35 ? 'Portion' : size < 45 ? 'Belle pièce' : size <= 60 ? 'Grosse pièce' : 'Exceptionnel'; }
+  if (species === 'Daurade') { const m = params.maille.daurade; return size < m ? 'Non maillée' : size < 26 ? 'Portion' : size < 30 ? 'Belle daurade' : size < 40 ? 'Grosse daurade' : 'Exceptionnelle'; }
+  if (species === 'Seiche') return size < 12 ? 'Petite' : size <= 18 ? 'Moyenne' : size <= 23 ? 'Belle' : 'Très grosse';
+  return '';
+}
+const isMaille = (c, params) => (c.species === 'Loup' && c.size >= params.maille.loup) || (c.species === 'Daurade' && c.size >= params.maille.daurade);
+const starString = n => '★'.repeat(n) + '☆'.repeat(4 - n);
+function estWeightKg(species, size, wp) { const k = wp && wp[species === 'Loup' ? 'loup' : species === 'Daurade' ? 'daurade' : '']; if (!k || !(size > 0)) return null; return k.a * Math.pow(size, k.b) / 1000; }
+function calibrateWeights(catches, defaults) {     // régression log-log, dès 10 poissons pesés par espèce
+  const out = {}; ['Loup', 'Daurade'].forEach(sp => {
+    const pts = catches.filter(c => c.species === sp && c.size > 0 && c.weight > 0 && !c.weightEst).map(c => [Math.log(c.size), Math.log(c.weight * 1000)]);
+    if (pts.length < 10) return;
+    const n = pts.length, sx = pts.reduce((s, p) => s + p[0], 0), sy = pts.reduce((s, p) => s + p[1], 0);
+    const sxx = pts.reduce((s, p) => s + p[0] * p[0], 0), sxy = pts.reduce((s, p) => s + p[0] * p[1], 0);
+    const den = n * sxx - sx * sx; if (Math.abs(den) < 1e-9) return;
+    const b = (n * sxy - sx * sy) / den, a = Math.exp((sy - b * sx) / n);
+    if (b >= 2 && b <= 4 && isFinite(a)) out[sp === 'Loup' ? 'loup' : 'daurade'] = { a, b, n };
+  }); return out;
+}
+
+/* ============ 4. LUNE & SOLEIL ============ */
+const SYN = 29.530588853, MOON_REF = Date.UTC(2000, 0, 6, 18, 14);
+function moonInfo(ms) {
+  const age = (((ms - MOON_REF) / 86400000) % SYN + SYN) % SYN, frac = age / SYN;
+  const illum = Math.round((1 - Math.cos(2 * Math.PI * frac)) / 2 * 100);
+  const name = age < 1.0 || age > SYN - 1.0 ? 'Nouvelle lune' : age < 6.4 ? 'Premier croissant' : age < 8.4 ? 'Premier quartier' : age < 13.8 ? 'Gibbeuse croissante'
+    : age < 15.8 ? 'Pleine lune' : age < 21.0 ? 'Gibbeuse décroissante' : age < 23.0 ? 'Dernier quartier' : 'Dernier croissant';
+  const dSyz = Math.min(age, Math.abs(age - SYN / 2), SYN - age), dQuad = Math.min(Math.abs(age - SYN / 4), Math.abs(age - 3 * SYN / 4));
+  const tide = dSyz <= 2 ? 'vives-eaux (courants du Grau potentiellement plus marqués)' : dQuad <= 2 ? 'mortes-eaux (courants du Grau plus faibles)' : 'coefficient intermédiaire';
+  return { age: +age.toFixed(1), illum, name, tide, spring: dSyz <= 2, neap: dQuad <= 2 };
+}
+function sunTimes(key, lat, lon) {          // équation du lever/coucher (précision ~ quelques minutes)
+  const [y, m, d] = key.split('-').map(Number), rad = Math.PI / 180;
+  const n = Math.round(Date.UTC(y, m - 1, d, 12) / 86400000 + 2440587.5 - 2451545.0 + 0.0008);
+  const Js = n - lon / 360, M = (357.5291 + 0.98560028 * Js) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const lam = (M + C + 180 + 102.9372) % 360;
+  const Jt = 2451545.0 + Js + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lam * rad);
+  const sd = Math.sin(lam * rad) * Math.sin(23.4397 * rad), cd = Math.cos(Math.asin(sd));
+  const cw = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * sd) / (Math.cos(lat * rad) * cd);
+  const w = Math.acos(Math.max(-1, Math.min(1, cw))) / rad, toMs = J => (J - 2440587.5) * 86400000;
+  return { sunrise: toMs(Jt - w / 360), sunset: toMs(Jt + w / 360) };
+}
+
+/* ============ 5. NIVEAU D'EAU (indice estimé) ============ */
+const SPEED = { M2: 28.9841042, S2: 30.0, K1: 15.0410686, O1: 13.9430356 };   // °/h (info)
+const norm360 = x => ((x % 360) + 360) % 360;
+function harmonic(ms, tp) {
+  const dJ = ms / 86400000 + 2440587.5 - 2451545.0, T = dJ / 36525;
+  const s = norm360(218.3164477 + 481267.88123421 * T), h = norm360(280.46646 + 36000.76983 * T);
+  const Tau = norm360(15 * (((ms / 3600000) % 24 + 24) % 24) + 180), rad = Math.PI / 180;
+  const V = { M2: 2 * Tau - 2 * s + 2 * h, S2: 2 * Tau, K1: Tau + h - 90, O1: Tau - 2 * s + h + 90 };
+  let sum = 0; Object.keys(V).forEach(k => { sum += tp.amp[k] * Math.cos((V[k] - tp.lag[k]) * rad); }); return sum;
+}
+function prepMeteo(rows, tp) {            // pré-calcule composante vers la côte et terme de vent
+  return (rows || []).slice().sort((a, b) => a.t - b.t).map(r => {
+    const c = r.wind != null && r.dir != null ? r.wind * Math.cos((r.dir - tp.onshoreFrom) * Math.PI / 180) : 0;
+    return { t: r.t, press: r.press, windTerm: tp.windK * Math.sign(c) * c * c };
+  });
+}
+function interp(arr, ms, key) {
+  if (!arr.length) return null; if (ms <= arr[0].t) return arr[0][key]; if (ms >= arr[arr.length - 1].t) return arr[arr.length - 1][key];
+  let lo = 0, hi = arr.length - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (arr[mid].t <= ms) lo = mid; else hi = mid; }
+  const a = arr[lo], b = arr[hi]; if (a[key] == null || b[key] == null) return a[key] != null ? a[key] : b[key];
+  return a[key] + (b[key] - a[key]) * (ms - a.t) / (b.t - a.t);
+}
+function levelAt(ms, tp, pm) {
+  let lv = harmonic(ms, tp);
+  if (pm && pm.length) { const p = interp(pm, ms, 'press'), w = interp(pm, ms, 'windTerm'); if (p != null) lv -= tp.baro * (p - 1013.25); if (w != null) lv += w; }
+  return lv;
+}
+function levelSeries(startMs, endMs, stepMin, tp, rows) {
+  const pm = prepMeteo(rows, tp), out = [];
+  for (let t = startMs; t <= endMs; t += stepMin * 60000) out.push({ t, v: levelAt(t, tp, pm) }); return out;
+}
+function slopeAt(ms, tp, rows) { const pm = prepMeteo(rows, tp); return (levelAt(ms + 1800000, tp, pm) - levelAt(ms - 1800000, tp, pm)); }   // cm/h
+function currentIndex(slope, tp) {
+  const a = Math.abs(slope), force = a < tp.weak ? 'faible' : a < tp.strong ? 'moyen' : 'fort';
+  const sens = a < 0.15 ? 'étale' : slope > 0 ? 'entrant (vers l\'étang)' : 'sortant (vers la mer)'; return { sens, force, slope: +slope.toFixed(2) };
+}
+function findExtrema(series, minProm) {
+  const ex = []; minProm = minProm == null ? 0.3 : minProm;
+  for (let i = 1; i < series.length - 1; i++) {
+    const a = series[i - 1].v, b = series[i].v, c = series[i + 1].v;
+    if (b > a && b >= c) ex.push({ type: 'high', t: series[i].t, v: b }); else if (b < a && b <= c) ex.push({ type: 'low', t: series[i].t, v: b });
+  }
+  const out = []; ex.forEach(e => { const l = out[out.length - 1]; if (l && l.type === e.type) { if ((e.type === 'high' && e.v > l.v) || (e.type === 'low' && e.v < l.v)) out[out.length - 1] = e; } else out.push(e); });
+  return out.filter((e, i, arr) => { const nb = arr[i - 1] || arr[i + 1]; return !nb || Math.abs(e.v - nb.v) >= minProm; });
+}
+function tideKeyTimes(key, tp, rows) {
+  const d0 = dayStartMs(key), d1 = dayStartMs(addDays(key, 1)), series = levelSeries(d0 - 14 * 3600000, d1 + 14 * 3600000, 10, tp, rows);
+  const ex = findExtrema(series), inDay = ex.filter(e => e.t >= d0 && e.t < d1);
+  const H = inDay.find(e => e.type === 'high'); let keys = null;
+  if (H) { const i = ex.indexOf(H), prevLow = ex.slice(0, i).reverse().find(e => e.type === 'low'), nextLow = ex.slice(i + 1).find(e => e.type === 'low');
+    keys = { debutMontee: prevLow ? prevLow.t : null, finMontee: H.t, debutBaisse: H.t, basse: nextLow ? nextLow.t : null }; }
+  return { series: series.filter(s => s.t >= d0 && s.t <= d1), extrema: inDay, keys, d0, d1 };
+}
+
+/* ============ 6. MÉTÉO : résumé, sécurité, pics ============ */
+const STORM = new Set([95, 96, 99]);
+function circMean(degs) { if (!degs.length) return null; const r = Math.PI / 180, x = degs.reduce((s, d) => s + Math.cos(d * r), 0), y = degs.reduce((s, d) => s + Math.sin(d * r), 0); return norm360(Math.atan2(y, x) / r); }
+const cardinal = d => d == null ? '—' : ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(d / 45) % 8];
+function summarize(rows, key, h0, h1) {
+  const d0 = dayStartMs(key), a = d0 + h0 * 3600000, b = d0 + h1 * 3600000, r = (rows || []).filter(x => x.t >= a && x.t <= b);
+  if (!r.length) return null; const avg = f => { const v = r.map(f).filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+  const mx = f => Math.max.apply(null, r.map(f).filter(x => x != null));
+  const press = r.map(x => x.press).filter(x => x != null);
+  return { wind: avg(x => x.wind), gust: mx(x => x.gust), dir: circMean(r.map(x => x.dir).filter(x => x != null)), press: avg(x => x.press),
+    pressTrend: press.length > 1 ? press[press.length - 1] - press[0] : null, storm: r.some(x => STORM.has(x.code)), tMin: Math.min.apply(null, r.map(x => x.temp).filter(x => x != null)), tMax: mx(x => x.temp), n: r.length };
+}
+function safety(s) {
+  if (!s) return null; const g = s.gust != null ? s.gust : s.wind, w = s.wind != null ? s.wind : 0, fmt = v => Math.round(v);
+  const L = (lvl, txt) => ({ level: lvl, text: txt });
+  return {
+    kayak: s.storm ? L('red', 'Interdit : orage prévu') : g >= 30 ? L('red', 'Interdit : rafales ' + fmt(g) + ' km/h (≥ 30)') : w >= 20 ? L('orange', 'Prudence : vent moyen ' + fmt(w) + ' km/h (idéal < 20)') : L('green', 'Praticable : vent ' + fmt(w) + ' km/h, rafales ' + fmt(g)),
+    espiguette: s.storm ? L('red', 'Interdit : orage prévu') : g > 30 ? L('red', 'Interdit : rafales ' + fmt(g) + ' km/h (> 30)') : L('green', 'Praticable : rafales ' + fmt(g) + ' km/h'),
+    ponton: s.storm ? L('red', 'Orage prévu : à éviter') : L('green', 'Praticable (hors orage)'),
+    vidourle: s.storm ? L('red', 'Orage prévu : à éviter') : L('green', 'Praticable (hors orage)')
+  };
+}
+function activityPeaks(key, tt, lat, lon) {
+  const sun = sunTimes(key, lat, lon), P = [], H = 3600000;
+  P.push({ label: 'Aube', a: sun.sunrise - 0.75 * H, b: sun.sunrise + 1.25 * H }, { label: 'Crépuscule', a: sun.sunset - 1.25 * H, b: sun.sunset + 0.75 * H });
+  (tt.extrema || []).forEach(e => { if (e.t > sun.sunrise - H && e.t < sun.sunset + H) P.push({ label: e.type === 'high' ? 'Étale haute' : 'Étale basse', a: e.t - 0.75 * H, b: e.t + 0.75 * H }); });
+  P.forEach(p => { p.major = P.some(q => q !== p && (q.label === 'Aube' || q.label === 'Crépuscule') !== (p.label === 'Aube' || p.label === 'Crépuscule') && q.a < p.b && q.b > p.a && (p.label === 'Aube' || p.label === 'Crépuscule')); });
+  return { sun, peaks: P.sort((x, y) => x.a - y.a) };
+}
+
+/* ============ 7. CONDITIONS IDENTIQUES ============ */
+const angDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+function similarity(t, c) {      // t / c : {wind, dir, press, moonAge, doy}
+  const sc = (diff, tol) => diff == null ? null : Math.max(0, 1 - diff / tol), parts = [
+    [0.30, sc(t.wind != null && c.wind != null ? Math.abs(t.wind - c.wind) : null, 10)],
+    [0.20, sc(t.dir != null && c.dir != null ? angDiff(t.dir, c.dir) : null, 90)],
+    [0.20, sc(t.press != null && c.press != null ? Math.abs(t.press - c.press) : null, 6)],
+    [0.20, sc(Math.min(Math.abs(t.moonAge - c.moonAge), SYN - Math.abs(t.moonAge - c.moonAge)), 4)],
+    [0.10, sc(Math.min(Math.abs(t.doy - c.doy), 365 - Math.abs(t.doy - c.doy)), 60)]
+  ].filter(p => p[1] != null), w = parts.reduce((s, p) => s + p[0], 0);
+  return w ? parts.reduce((s, p) => s + p[0] * p[1], 0) / w : 0;
+}
+const doyOf = key => { const [y, m, d] = key.split('-').map(Number); return Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 0)) / 86400000); };
+function similarDays(catches, targetKey, targetMeteoAt, topN) {
+  const groups = {}; catches.forEach(c => { if (c.meteo && c.date && c.date < targetKey) (groups[c.date] = groups[c.date] || []).push(c); });
+  const tMs = dayStartMs(targetKey), tMoon = moonInfo(tMs + 12 * 3600000).age, res = [];
+  Object.keys(groups).forEach(date => {
+    const g = groups[date], hr = hourOf(g[0].ts), tm = targetMeteoAt(hr); if (!tm) return;
+    const score = similarity({ wind: tm.wind, dir: tm.dir, press: tm.press, moonAge: tMoon, doy: doyOf(targetKey) },
+      { wind: g[0].meteo.wind, dir: g[0].meteo.dir, press: g[0].meteo.press, moonAge: g[0].moonAge != null ? g[0].moonAge : moonInfo(g[0].ts).age, doy: doyOf(date) });
+    res.push({ date, score, catches: g });
+  });
+  return res.sort((a, b) => b.score - a.score).slice(0, topN || 5);
+}
+function strataAdvice(similar, allCatches) {
+  const count = list => { const o = { surface: 0, artist: 0, souple: 0 }; list.forEach(c => { if (c.species === 'Loup' && o[c.strata] != null) o[c.strata]++; }); return o; };
+  let src = similar.filter(s => s.score >= 0.5).reduce((a, s) => a.concat(s.catches), []), basis = 'conditions proches';
+  let o = count(src); if (!o.surface && !o.artist && !o.souple) { o = count(allCatches); basis = 'toutes vos prises'; }
+  const best = Object.keys(o).sort((a, b) => o[b] - o[a])[0]; if (!o[best]) return null;
+  return { strata: best, counts: o, basis, label: { surface: 'Surface (stickbait, popper)', artist: 'Artist / poisson nageur', souple: 'Souple (fond)' }[best] };
+}
+
+/* ============ 8. CPUE ============ */
+function cpue(session, catches, params) {
+  const mailles = catches.filter(c => isMaille(c, params)).length, min = session.end ? (session.end - session.start) / 60000 : 0, km = session.dist || 0;
+  return { mailles, perSortie: mailles, perHour: min >= 15 ? mailles / (min / 60) : null, perKm: km >= 0.05 ? mailles / km : null, minutes: Math.round(min), km };
+}
+
+/* ============ 9. GÉOREPÉRAGE ============ */
+function haversine(a, b) { const R = 6371000, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r; const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
+function inPolygon(pt, poly) { let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.lat > pt.lat) !== (b.lat > pt.lat) && pt.lon < (b.lon - a.lon) * (pt.lat - a.lat) / (b.lat - a.lat) + a.lon) ins = !ins; } return ins; }
+function assignZone(pt, zones) {
+  const hit = zones.find(z => z.polygon && z.polygon.length >= 3 && inPolygon(pt, z.polygon)); if (hit) return { zone: hit, dist: 0, confirm: false };
+  let best = null, bd = Infinity; zones.forEach(z => { const d = haversine(pt, z); if (d < bd) { bd = d; best = z; } });
+  return best ? { zone: best, dist: Math.round(bd), confirm: bd > 300 || !!best.provisional } : null;
+}
+
+/* ============ 10. ALERTE .ics ============ */
+function buildIcs(url, now) {
+  const key = dateKey(now || Date.now()), p = key.split('-').map(Number); let start = key;
+  if (p[1] < 3) start = p[0] + '-03-01';
+  const ds = start.replace(/-/g, '') + 'T170000', stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Carnet de peche//FR', 'BEGIN:VEVENT', 'UID:carnet-briefing@carnet-peche', 'DTSTAMP:' + stamp, 'DTSTART:' + ds, 'DTEND:' + start.replace(/-/g, '') + 'T171500',
+    'RRULE:FREQ=DAILY;BYMONTH=3,4,5,6,7,8,9,10,11,12', 'SUMMARY:Fiche pêche de demain', 'DESCRIPTION:Ouvrir la fiche tactique J+1\\n' + url, 'URL:' + url,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Fiche pêche de demain', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+}
+
+/* ============ 11. OPEN-METEO ============ */
+const HOURLY = 'temperature_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code';
+function parseOM(j) {
+  const h = j && j.hourly; if (!h || !h.time) return [];
+  return h.time.map((t, i) => ({ t: Date.parse(t + ':00Z'), temp: h.temperature_2m[i], press: h.pressure_msl[i], wind: h.wind_speed_10m[i], dir: h.wind_direction_10m[i], gust: h.wind_gusts_10m[i], code: h.weather_code[i] })).filter(r => r.wind != null);
+}
+const omUrl = (kind, lat, lon, extra) => (kind === 'archive' ? 'https://archive-api.open-meteo.com/v1/archive?' : 'https://api.open-meteo.com/v1/forecast?') +
+  'latitude=' + lat + '&longitude=' + lon + '&hourly=' + HOURLY + '&wind_speed_unit=kmh&timezone=UTC' + extra;
+async function fetchJson(url) { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+const fetchForecast = (lat, lon) => fetchJson(omUrl('forecast', lat, lon, '&forecast_days=3&past_days=1')).then(parseOM);
+const fetchArchive = (lat, lon, d0, d1) => fetchJson(omUrl('archive', lat, lon, '&start_date=' + d0 + '&end_date=' + d1)).then(parseOM);
+const fetchRecent = (lat, lon) => fetchJson(omUrl('forecast', lat, lon, '&past_days=7&forecast_days=1')).then(parseOM);
+function meteoAt(rows, ms) {
+  let best = null, bd = Infinity; (rows || []).forEach(r => { const d = Math.abs(r.t - ms); if (d < bd) { bd = d; best = r; } });
+  return best && bd <= 5400000 ? { wind: best.wind, gust: best.gust, dir: best.dir, press: best.press, code: best.code, temp: best.temp } : null;
+}
+
+const Core = { DEFAULTS, RECORDS_SEED, ZONES_DEFAULT, deepMerge, parisParts, dateKey, dayStartMs, addDays, fmtTime, hourOf, fmtDateFr, catchTs,
+  starsLoup, starsDaurade, starsSeiche, sessionStars, category, isMaille, starString, estWeightKg, calibrateWeights, moonInfo, sunTimes,
+  harmonic, levelAt, levelSeries, slopeAt, currentIndex, findExtrema, tideKeyTimes, circMean, cardinal, summarize, safety, activityPeaks,
+  similarity, similarDays, strataAdvice, cpue, haversine, inPolygon, assignZone, buildIcs, parseOM, meteoAt, fetchForecast, fetchArchive, fetchRecent, doyOf };
+root.CPCore = Core;
+if (typeof module !== 'undefined' && module.exports) module.exports = Core;
+if (typeof document === 'undefined') return;
+
+/* ============ 12. INDEXEDDB (4 stores) ============ */
+const DB_NAME = 'carnet-peche', STORES = ['prises', 'sessions', 'photos', 'config'];
+let _db = null;
+function openDB() {
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open(DB_NAME, 1);
+    rq.onupgradeneeded = () => { const d = rq.result; STORES.forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, s === 'config' ? { keyPath: 'key' } : { keyPath: 'id', autoIncrement: true }); }); };
+    rq.onsuccess = () => { _db = rq.result; res(_db); }; rq.onerror = () => rej(rq.error);
+  });
+}
+const tx = (s, mode, fn) => new Promise((res, rej) => { const t = _db.transaction(s, mode), st = t.objectStore(s); let out; const r = fn(st); if (r) r.onsuccess = () => { out = r.result; }; t.oncomplete = () => res(out); t.onerror = t.onabort = () => rej(t.error); });
+const db = {
+  all: s => tx(s, 'readonly', st => st.getAll()), get: (s, k) => tx(s, 'readonly', st => st.get(k)),
+  put: (s, v) => tx(s, 'readwrite', st => st.put(v)), del: (s, k) => tx(s, 'readwrite', st => st.delete(k)), clear: s => tx(s, 'readwrite', st => st.clear()),
+  cfgGet: async (k, d) => { const r = await tx('config', 'readonly', st => st.get(k)); return r ? r.value : d; },
+  cfgSet: (k, v) => tx('config', 'readwrite', st => st.put({ key: k, value: v }))
+};
+
+/* ============ 13. APPLICATION (DOM) ============ */
+const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toast = m => (window.CP && CP.toast) ? CP.toast(m) : null;
+const S = { params: deepMerge(DEFAULTS, {}), wParams: null, zones: [], catches: [], forecast: null, fetched: 0, active: null, watch: null, timer: null, last: null };
+
+function weightParams() { const cal = S.cal || {}; return { loup: cal.loup || S.params.weight.loup, daurade: cal.daurade || S.params.weight.daurade }; }
+function targetDay() { const now = Date.now(), k = dateKey(now); return parisParts(now).h >= 17 ? addDays(k, 1) : k; }
+function inSeason(key) { const m = +key.split('-')[1]; return m >= 3; }
+
+async function loadState() {
+  S.params = deepMerge(DEFAULTS, await db.cfgGet('params', {}));
+  S.zones = await db.cfgGet('zones', null) || ZONES_DEFAULT.map(z => Object.assign({}, z));
+  S.catches = (await db.all('prises')).sort((a, b) => b.ts - a.ts);
+  S.cal = calibrateWeights(S.catches); S.active = await db.cfgGet('activeSession', null);
+  const fc = await db.cfgGet('meteo:forecast', null); if (fc) { S.forecast = fc.rows; S.fetched = fc.fetched; }
+}
+
+async function refreshForecast(force) {
+  if (!force && S.fetched && Date.now() - S.fetched < 3 * 3600000) return;
+  try { const rows = await fetchForecast(S.params.lat, S.params.lon); if (rows.length) { S.forecast = rows; S.fetched = Date.now(); await db.cfgSet('meteo:forecast', { rows, fetched: S.fetched }); } }
+  catch (e) { /* hors-ligne : on garde le dernier relevé */ }
+}
+
+/* ---- Briefing ---- */
+function tideSvg(tt) {
+  const W = 340, H = 150, pl = 34, pr = 8, pt = 14, pb = 22, s = tt.series; if (!s.length) return '';
+  const vs = s.map(p => p.v), mn = Math.min.apply(null, vs) - 0.5, mx = Math.max.apply(null, vs) + 0.5;
+  const X = t => pl + (t - tt.d0) / (tt.d1 - tt.d0) * (W - pl - pr), Y = v => pt + (mx - v) / (mx - mn) * (H - pt - pb);
+  let d = ''; s.forEach((p, i) => { d += (i ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p.v).toFixed(1); });
+  let g = ''; for (let h = 0; h <= 24; h += 6) g += '<line x1="' + X(tt.d0 + h * 3600000) + '" x2="' + X(tt.d0 + h * 3600000) + '" y1="' + pt + '" y2="' + (H - pb) + '" stroke="var(--line)"/><text x="' + X(tt.d0 + h * 3600000) + '" y="' + (H - 6) + '" font-size="10" text-anchor="middle" fill="var(--muted)">' + h + 'h</text>';
+  const lab = tt.extrema.map(e => '<circle cx="' + X(e.t) + '" cy="' + Y(e.v) + '" r="3.5" fill="var(--gold)"/><text x="' + X(e.t) + '" y="' + (Y(e.v) + (e.type === 'high' ? -7 : 14)) + '" font-size="10" text-anchor="middle" fill="var(--text)">' + fmtTime(e.t) + '</text>').join('');
+  const now = Date.now(), nowX = now >= tt.d0 && now <= tt.d1 ? '<line x1="' + X(now) + '" x2="' + X(now) + '" y1="' + pt + '" y2="' + (H - pb) + '" stroke="var(--danger)" stroke-dasharray="3 3"/>' : '';
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Courbe du niveau d\'eau estimé">' + g + '<text x="2" y="' + (pt + 4) + '" font-size="10" fill="var(--muted)">' + Math.round(mx) + ' cm</text><text x="2" y="' + (H - pb) + '" font-size="10" fill="var(--muted)">' + Math.round(mn) + '</text><path d="' + d + '" fill="none" stroke="var(--accent)" stroke-width="2.2"/>' + nowX + lab + '</svg>';
+}
+const dot = l => '<span class="dot ' + l + '"></span>';
+function buildBriefing(key) {
+  const rows = S.forecast || [], tp = S.params.tide, tt = tideKeyTimes(key, tp, rows), mid = dayStartMs(key) + 12 * 3600000, moon = moonInfo(mid);
+  const sum = summarize(rows, key, 5, 21), pk = activityPeaks(key, tt, S.params.lat, S.params.lon);
+  const nowSlope = slopeAt(Date.now(), tp, rows), cur = currentIndex(nowSlope, tp);
+  const tMeteo = hr => meteoAt(rows, dayStartMs(key) + hr * 3600000), sim = similarDays(S.catches, key, tMeteo, 5);
+  return { key, tt, moon, sum, saf: safety(sum), pk, cur, sim, strata: strataAdvice(sim, S.catches), hasMeteo: !!sum };
+}
+function renderBriefing() {
+  if (!$('#tideChart')) return; const key = targetDay(), B = buildBriefing(key), lbl = key === dateKey(Date.now()) ? "aujourd'hui" : 'demain';
+  $('#tideChart').className = ''; $('#tideChart').innerHTML = tideSvg(B.tt) + '<p class="muted">Indice estimé (modèle harmonique + pression + vent) pour ' + lbl + ' ' + fmtDateFr(key) + '. Ne remplace pas une source officielle.</p>';
+  const k = B.tt.keys, f = t => t ? fmtTime(t) : '—';
+  $('#tideTimes').innerHTML = k ? '<li>Début montée : <b>' + f(k.debutMontee) + '</b></li><li>Fin montée : <b>' + f(k.finMontee) + '</b></li><li>Début baisse : <b>' + f(k.debutBaisse) + '</b></li><li>Marée basse : <b>' + f(k.basse) + '</b></li><li>Courant du Grau maintenant : <b>' + esc(B.cur.sens) + ', ' + B.cur.force + '</b></li>' : '<li>Pas assez de variation estimée ce jour.</li>';
+  const mn = B.moon; $('#moonBox').className = ''; $('#moonBox').innerHTML = '<b>' + mn.name + '</b> — ' + mn.illum + ' % illuminée, âge ' + mn.age + ' j<br><span class="muted">Impact : ' + mn.tide + '</span>';
+  $('#peaksBox').className = ''; $('#peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.map(p => '<li>' + (p.major ? '⭐ ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">Lever ' + fmtTime(B.pk.sun.sunrise) + ' · coucher ' + fmtTime(B.pk.sun.sunset) + '. ⭐ = aube/crépuscule + changement de courant.</p>';
+  const sb = $('#similarBox'); sb.className = '';
+  sb.innerHTML = !B.sim.length ? '<span class="muted">Pas encore de prises archivées avec météo (importez vos Excel puis lancez l\'enrichissement).</span>' :
+    B.sim.map(s => '<div class="item"><b>' + fmtDateFr(s.date) + '</b> · ressemblance ' + Math.round(s.score * 100) + ' %<br>' + s.catches.map(c => esc(c.species) + ' ' + c.size + ' cm').join(', ') + '</div>').join('');
+  const st = $('#fiche-status'); const pinned = S.fiche && S.fiche.key === key;
+  if (!B.hasMeteo) st.textContent = 'Pas de météo en mémoire. Connectez-vous une fois pour récupérer les prévisions.';
+  else if (!pinned) st.textContent = 'Prévisions du ' + new Date(S.fetched).toLocaleString('fr-FR', { timeZone: TZ, dateStyle: 'short', timeStyle: 'short' }) + '. Fiche non générée.';
+  renderFiche(B);
+}
+function ficheHtml(F) {
+  if (!F) return ''; const sf = F.saf, row = (n, o) => o ? '<li>' + dot(o.level) + '<b>' + n + '</b> : ' + esc(o.text) + '</li>' : '';
+  return '<div class="fiche"><h3>Fiche du ' + fmtDateFr(F.key) + '</h3>' + (F.sum ? '<p>Vent ' + Math.round(F.sum.wind) + ' km/h (rafales ' + Math.round(F.sum.gust) + ') du ' + cardinal(F.sum.dir) + ' · pression ' + Math.round(F.sum.press) + ' hPa' + (F.sum.pressTrend != null ? ' (' + (F.sum.pressTrend >= 0 ? '+' : '') + F.sum.pressTrend.toFixed(1) + ')' : '') + (F.sum.storm ? ' · ⚠️ orage' : '') + '</p>' : '<p class="muted">Pas de météo disponible.</p>') +
+    (sf ? '<ul class="kv">' + row('Kayak / annexe', sf.kayak) + row("Plage de l'Espiguette", sf.espiguette) + row('Ponton Grégau', sf.ponton) + row('Canal du Vidourle', sf.vidourle) + '</ul>' : '') +
+    (F.keys ? '<p>Marée (indice) : montée dès <b>' + (F.keys.debutMontee ? fmtTime(F.keys.debutMontee) : '—') + '</b>, haute <b>' + fmtTime(F.keys.finMontee) + '</b>, basse <b>' + (F.keys.basse ? fmtTime(F.keys.basse) : '—') + '</b>.</p>' : '') +
+    '<p>' + esc(F.moon.name) + ' (' + F.moon.illum + ' %), ' + esc(F.moon.tide) + '</p>' + (F.strata ? '<p>Leurre à loup conseillé : <b>' + esc(F.strata.label) + '</b> (' + esc(F.strata.basis) + ').</p>' : '') +
+    '<p class="muted">Aide à la décision : vérifiez la météo marine officielle avant de sortir.</p></div>';
+}
+function renderFiche(B) {
+  let box = $('#ficheBody'); if (!box) { box = document.createElement('div'); box.id = 'ficheBody'; $('#fiche-j1').insertBefore(box, $('#fiche-j1 .row')); }
+  box.innerHTML = S.fiche && S.fiche.key === B.key ? ficheHtml(S.fiche) : '';
+}
+async function generateFiche() {
+  await refreshForecast(true); const key = targetDay(); if (!inSeason(key)) toast('Hors saison (1er mars – 31 décembre) : fiche générée quand même.');
+  const B = buildBriefing(key); if (!B.hasMeteo) { toast('Aucune météo disponible. Connectez-vous une fois.'); return; }
+  S.fiche = { key, generated: Date.now(), sum: B.sum, saf: B.saf, keys: B.tt.keys, moon: B.moon, strata: B.strata, sim: B.sim.map(s => ({ date: s.date, score: s.score })) };
+  await db.cfgSet('fiche', S.fiche); renderBriefing(); toast('Fiche du ' + fmtDateFr(key) + ' figée.');
+}
+function ficheText(F) {
+  const t = ['Fiche pêche du ' + fmtDateFr(F.key)]; if (F.sum) t.push('Vent ' + Math.round(F.sum.wind) + ' km/h, rafales ' + Math.round(F.sum.gust) + ' (' + cardinal(F.sum.dir) + '), pression ' + Math.round(F.sum.press) + ' hPa' + (F.sum.storm ? ', ORAGE' : ''));
+  if (F.saf) t.push('Kayak : ' + F.saf.kayak.text, 'Espiguette : ' + F.saf.espiguette.text);
+  if (F.keys) t.push('Marée (indice) : haute ' + fmtTime(F.keys.finMontee) + (F.keys.basse ? ', basse ' + fmtTime(F.keys.basse) : ''));
+  t.push('Lune : ' + F.moon.name + ' ' + F.moon.illum + ' %'); if (F.strata) t.push('Leurre loup : ' + F.strata.label); return t.join('\n');
+}
+
+/* ---- Zones ---- */
+function fillZones() {
+  const sel = $('#fZone'); if (sel) sel.innerHTML = '<option value="">Auto (GPS)</option>' + S.zones.map(z => '<option value="' + esc(z.id) + '">' + esc(z.name) + '</option>').join('');
+  const ul = $('#zoneList'); if (ul) ul.innerHTML = S.zones.map(z => '<li><i style="background:' + esc(z.color) + '"></i><span>' + esc(z.name) + (z.provisional ? ' <small class="muted">(position à régler)</small>' : '') + '</span></li>').join('');
+}
+function getPosition() { return new Promise(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }), () => res(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }); }); }
+
+/* ---- Session ---- */
+const fmtChrono = ms => { const s = Math.floor(ms / 1000); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)) + ':' + pad(s % 60); };
+function sessionCatches() { return S.active ? S.catches.filter(c => c.sessionId === S.active.id) : []; }
+function renderSession() {
+  const a = S.active; $('#btnEnd').hidden = !a; $('#btnStartKayak').hidden = !!a; $('#btnStartFoot').hidden = !!a;
+  $('#chrono').textContent = a ? fmtChrono(Date.now() - a.start) : '00:00:00';
+  $('#distKm').textContent = (a ? a.dist : 0).toFixed(2).replace('.', ','); $('#distSteps').textContent = a ? Math.round(a.dist * 1320) : 0;
+  $('#sessStars').textContent = starString(a ? sessionStars(sessionCatches(), S.params) : 0);
+}
+function startWatch() {
+  if (!navigator.geolocation || S.watch != null) return; let n = 0;
+  S.watch = navigator.geolocation.watchPosition(p => {
+    if (!S.active || p.coords.accuracy > 30) return; const pt = { lat: p.coords.latitude, lon: p.coords.longitude };
+    if (S.last) { const d = haversine(S.last, pt); if (d < 4 || d > 200) return; S.active.dist += d / 1000; }
+    S.last = pt; if (++n % 5 === 0) db.cfgSet('activeSession', S.active);
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+function stopWatch() { if (S.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(S.watch); S.watch = null; S.last = null; }
+async function startSession(mode) {
+  S.active = { id: Date.now(), start: Date.now(), mode, dist: 0, touches: 0, blank: false }; await db.cfgSet('activeSession', S.active);
+  startWatch(); tickStart(); renderSession(); const pre = $('#sessSummary'); if (pre) pre.innerHTML = '';
+  if (mode === 'kayak' && S.forecast) { const B = buildBriefing(dateKey(Date.now())); if (B.saf && B.saf.kayak.level === 'red') toast('⚠️ ' + B.saf.kayak.text); }
+}
+function tickStart() { clearInterval(S.timer); S.timer = setInterval(renderSession, 1000); }
+async function endSession() {
+  const a = S.active; if (!a) return; a.end = Date.now(); stopWatch(); clearInterval(S.timer);
+  const cs = sessionCatches(), stars = sessionStars(cs, S.params), c = cpue(a, cs, S.params), rec = Object.assign({}, a, { stars, cpue: c, catches: cs.length });
+  await db.put('sessions', { start: a.start, end: a.end, mode: a.mode, dist: a.dist, touches: a.touches, blank: a.blank, stars, cpue: c, catches: cs.length });
+  S.active = null; await db.cfgSet('activeSession', null);
+  let box = $('#sessSummary'); if (!box) { box = document.createElement('div'); box.id = 'sessSummary'; box.className = 'card'; $('#tab-session').insertBefore(box, $('#tab-session .card:nth-of-type(2)')); }
+  const f = (v, u) => v == null ? '<span class="muted">non calculé</span>' : v.toFixed(2).replace('.', ',') + ' ' + u;
+  box.innerHTML = '<h2>Bilan de session ' + starString(stars) + '</h2><ul class="kv"><li>Durée : ' + c.minutes + ' min · ' + c.km.toFixed(2).replace('.', ',') + ' km</li><li>Prises maillées : <b>' + c.perSortie + '</b></li><li>Par heure : ' + f(c.perHour, '/ h') + (c.minutes < 15 ? ' <small class="muted">(durée &lt; 15 min)</small>' : '') + '</li><li>Par km : ' + f(c.perKm, '/ km') + '</li></ul>';
+  renderSession(); toast('Session terminée : ' + starString(stars));
+}
+
+/* ---- Prises ---- */
+function readForm() {
+  const v = id => $('#' + id).value, num = id => { const x = parseFloat(String(v(id)).replace(',', '.')); return isFinite(x) ? x : null; };
+  return { species: v('fSpecies'), size: num('fSize'), weight: num('fWeight'), zoneId: v('fZone'), strata: v('fSpecies') === 'Loup' ? v('fStrata') : '', water: num('fWater'), wpt: v('fWpt').trim(), current: v('fCurrent'), notes: v('fNotes').trim() };
+}
+async function addCatch(f, opts) {
+  opts = opts || {}; const now = opts.ts || Date.now(), date = opts.date || dateKey(now), hhmm = opts.hhmm || (pad(parisParts(now).h) + ':' + pad(parisParts(now).mi));
+  const ts = opts.ts || catchTs(date, hhmm); let zone = f.zoneId || null, zoneNote = '';
+  if (!zone && opts.gps !== false) { const pos = await getPosition(); if (pos) { const r = assignZone(pos, S.zones); if (r) { zone = r.zone.id; zoneNote = r.confirm ? 'à confirmer (' + r.dist + ' m)' : ''; } } }
+  const wp = weightParams(); let weight = f.weight, weightEst = false;
+  if (!(weight > 0)) { const e = estWeightKg(f.species, f.size, wp); if (e != null) { weight = +e.toFixed(3); weightEst = true; } else weight = null; }
+  const meteo = meteoAt(S.forecast, ts), rec = { ts, date, hhmm, species: f.species, size: f.size, weight, weightEst, zone, zoneNote, strata: f.strata || '', water: f.water, wpt: f.wpt || '', current: f.current || '', notes: f.notes || '',
+    sessionId: S.active ? S.active.id : null, meteo: meteo || null, moonAge: moonInfo(ts).age };
+  rec.id = await db.put('prises', rec); S.catches.unshift(rec); S.catches.sort((a, b) => b.ts - a.ts); S.cal = calibrateWeights(S.catches);
+  const n = (await db.cfgGet('unsaved', 0)) + 1; await db.cfgSet('unsaved', n); if (n >= 5) toast('💾 ' + n + ' prises non sauvegardées : Outils › Réglages › Sauvegarde');
+  document.dispatchEvent(new CustomEvent('cp:catches')); return rec;
+}
+async function saveCatch() {
+  const f = readForm(); if (!(f.size > 0)) { toast('Indiquez la taille (cm).'); return; }
+  const rec = await addCatch(f); ['fSize', 'fWeight', 'fWpt', 'fNotes', 'fWater'].forEach(i => $('#' + i).value = ''); $('#fCurrent').value = '';
+  const cat = category(rec.species, rec.size, S.params); toast(rec.species + ' ' + rec.size + ' cm · ' + cat + (rec.zoneNote ? ' · zone ' + rec.zoneNote : '')); renderAll();
+}
+function renderJournal() {
+  const box = $('#journalList'); if (!box) return; if (!S.catches.length) { box.className = 'placeholder'; box.textContent = 'Aucune prise enregistrée.'; return; }
+  box.className = ''; const zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
+  box.innerHTML = S.catches.slice(0, 200).map(c => '<div class="item"><b>' + esc(c.species) + ' ' + c.size + ' cm</b> · ' + esc(category(c.species, c.size, S.params)) + (c.weight ? ' · ' + (c.weightEst ? '≈ ' : '') + c.weight.toFixed(2).replace('.', ',') + ' kg' : '') +
+    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(c.strata) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">✕</button></div>').join('');
+}
+function aggregate(year) {
+  const wp = weightParams(), r = { Loup: { n: 0, len: 0, kg: 0, est: false }, Daurade: { n: 0, len: 0, kg: 0, est: false } }, strata = { surface: 0, artist: 0, souple: 0 };
+  S.catches.forEach(c => { if (year !== 'Total' && c.date.slice(0, 4) !== year) return; const a = r[c.species]; if (!a) return; a.n++; a.len += (c.size || 0) / 100;
+    const w = c.weight > 0 ? c.weight : estWeightKg(c.species, c.size, wp); if (w) { a.kg += w; if (!(c.weight > 0) || c.weightEst) a.est = true; } if (c.species === 'Loup' && strata[c.strata] != null) strata[c.strata]++; });
+  return { r, strata };
+}
+function renderRecords() {
+  const y = $('#yearSel') ? $('#yearSel').value : 'Total', A = aggregate(y), f = (v) => v.toFixed(2).replace('.', ',');
+  $('#cumulBox').className = ''; $('#cumulBox').innerHTML = ['Loup', 'Daurade'].map(sp => { const a = A.r[sp]; return '<div class="item"><b>' + sp + '</b> : ' + a.n + ' · ' + f(a.len) + ' m cumulés · ' + (a.est ? '≈ ' : '') + f(a.kg) + ' kg</div>'; }).join('') + '<p class="muted">≈ : poids en partie estimé (W = a·L^b). Les totaux Excel 2022–2026 apparaîtront après l\'import des prises.</p>';
+  const sb = $('#strataBox'); sb.className = ''; sb.innerHTML = '<ul class="kv"><li>Surface : <b>' + A.strata.surface + '</b></li><li>Artist / poisson nageur : <b>' + A.strata.artist + '</b></li><li>Souple (fond) : <b>' + A.strata.souple + '</b></li></ul>';
+  const recs = RECORDS_SEED.map(r => ({ species: r.species, size: r.size, weight: r.weight, date: r.date, note: r.note })).concat(S.catches.filter(c => c.species === 'Loup' || c.species === 'Daurade').map(c => ({ species: c.species, size: c.size, weight: c.weight, date: c.date, note: '' })));
+  const top = sp => recs.filter(r => r.species === sp).sort((a, b) => b.size - a.size).slice(0, 3);
+  const rb = $('#recordsBox'); rb.className = ''; rb.innerHTML = ['Loup', 'Daurade'].map(sp => '<b>' + sp + '</b><ul class="kv">' + top(sp).map(r => '<li>' + r.size + ' cm' + (r.weight ? ' (' + String(r.weight).replace('.', ',') + ' kg)' : '') + ' · ' + fmtDateFr(r.date) + (r.note ? ' · ' + esc(r.note) : '') + '</li>').join('') + '</ul>').join('');
+}
+function renderAll() { fillZones(); renderSession(); renderJournal(); renderRecords(); renderBriefing(); }
+
+/* ---- Enrichissement historique ---- */
+async function enrich() {
+  const todo = S.catches.filter(c => !c.meteo), st = $('#enrichStatus'); if (!todo.length) { st.textContent = 'Toutes les prises ont déjà leur météo.'; return; }
+  const dates = [...new Set(todo.map(c => c.date))].sort(), recentLimit = addDays(dateKey(Date.now()), -6); let done = 0;
+  try {
+    for (let i = 0; i < dates.length;) {
+      const chunk = [dates[i]]; let j = i + 1; while (j < dates.length && (Date.parse(dates[j]) - Date.parse(chunk[0])) / 86400000 <= 90) chunk.push(dates[j++]);
+      const rows = chunk[0] >= recentLimit ? await fetchRecent(S.params.lat, S.params.lon) : await fetchArchive(S.params.lat, S.params.lon, chunk[0], chunk[chunk.length - 1]);
+      for (const c of todo.filter(x => chunk.includes(x.date))) { const m = meteoAt(rows, c.ts); if (m) { c.meteo = m; c.moonAge = moonInfo(c.ts).age; await db.put('prises', c); done++; } }
+      st.textContent = 'Enrichissement : ' + done + ' / ' + todo.length; i = j; await new Promise(r => setTimeout(r, 400));
+    }
+  } catch (e) { st.textContent = 'Interrompu (' + done + ' complétées). Reconnectez-vous puis relancez.'; return; }
+  st.textContent = 'Terminé : ' + done + ' prises complétées.'; renderAll();
+}
+
+/* ---- Réglages avancés ---- */
+function buildSettings() {
+  const host = $('.subview[data-sub="reglages"]'); if (!host || $('#advCard')) return; const c = document.createElement('div'); c.className = 'card'; c.id = 'advCard';
+  const F = [['weight.loup.a', 'Loup : a', 0.0001], ['weight.loup.b', 'Loup : b', 0.01], ['weight.daurade.a', 'Daurade : a', 0.0001], ['weight.daurade.b', 'Daurade : b', 0.01],
+    ['tide.amp.M2', 'Amplitude M2 (cm)', 0.1], ['tide.amp.S2', 'Amplitude S2 (cm)', 0.1], ['tide.amp.K1', 'Amplitude K1 (cm)', 0.1], ['tide.amp.O1', 'Amplitude O1 (cm)', 0.1],
+    ['tide.lag.M2', 'Phase M2 (°)', 1], ['tide.lag.S2', 'Phase S2 (°)', 1], ['tide.lag.K1', 'Phase K1 (°)', 1], ['tide.lag.O1', 'Phase O1 (°)', 1],
+    ['tide.baro', 'Pression (cm/hPa)', 0.1], ['tide.windK', 'Vent k (cm par km/h²)', 0.001], ['tide.weak', 'Courant faible sous (cm/h)', 0.1], ['tide.strong', 'Courant fort dès (cm/h)', 0.1]];
+  const get = p => p.split('.').reduce((o, k) => o[k], S.params);
+  c.innerHTML = '<h2>Réglages avancés</h2><p class="muted">Poids W = a·L^b (en g, L en cm) et modèle de niveau d\'eau. ' + (S.cal && (S.cal.loup || S.cal.daurade) ? 'Calibrage automatique actif sur vos prises pesées.' : 'Le calibrage automatique démarre à 10 poissons pesés par espèce.') + '</p><div class="grid2">' +
+    F.map(f => '<label>' + f[1] + '<input class="field" type="number" step="' + f[2] + '" data-p="' + f[0] + '" value="' + get(f[0]) + '"></label>').join('') + '</div><button class="btn ghost" id="btnResetParams">Valeurs par défaut</button>';
+  host.appendChild(c);
+  c.addEventListener('change', async e => { const p = e.target.dataset.p; if (!p) return; const v = parseFloat(e.target.value); if (!isFinite(v)) return; const ks = p.split('.'); let o = S.params; ks.slice(0, -1).forEach(k => o = o[k]); o[ks[ks.length - 1]] = v; await db.cfgSet('params', S.params); renderAll(); });
+  $('#btnResetParams').addEventListener('click', async () => { S.params = deepMerge(DEFAULTS, {}); await db.cfgSet('params', S.params); c.remove(); buildSettings(); $('#setMailleLoup').value = 30; $('#setMailleDaurade').value = 23; renderAll(); });
+}
+
+/* ---- Branchements ---- */
+function bind() {
+  $('#btnStartKayak').addEventListener('click', () => startSession('kayak')); $('#btnStartFoot').addEventListener('click', () => startSession('pied')); $('#btnEnd').addEventListener('click', endSession);
+  $('#btnSaveCatch').addEventListener('click', saveCatch);
+  $('#btnBlank').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.blank = true; await db.cfgSet('activeSession', S.active); toast('Bredouille notée (0 ★ si aucune prise).'); });
+  $('#btnTouch').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.touches++; await db.cfgSet('activeSession', S.active); toast('Touche n° ' + S.active.touches); });
+  $('#btnGenFiche').addEventListener('click', generateFiche);
+  $('#btnShareFiche').addEventListener('click', async () => { if (!S.fiche) return toast("Générez d'abord la fiche."); const t = ficheText(S.fiche); try { if (navigator.share) await navigator.share({ title: 'Fiche pêche', text: t }); else { await navigator.clipboard.writeText(t); toast('Fiche copiée.'); } } catch (e) {} });
+  $('#btnEnrich').addEventListener('click', enrich); $('#yearSel').addEventListener('change', renderRecords);
+  $('#journalList').addEventListener('click', async e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirm('Supprimer cette prise ?')) return; const id = +b.dataset.del; await db.del('prises', id); S.catches = S.catches.filter(c => c.id !== id); renderAll(); });
+  $('#setMailleLoup').addEventListener('change', async e => { S.params.maille.loup = +e.target.value || 30; await db.cfgSet('params', S.params); renderAll(); });
+  $('#setMailleDaurade').addEventListener('change', async e => { S.params.maille.daurade = +e.target.value || 23; await db.cfgSet('params', S.params); renderAll(); });
+  $('#btnIcs').addEventListener('click', () => { const url = location.origin + location.pathname + '?briefing=demain', blob = new Blob([buildIcs(url)], { type: 'text/calendar' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'fiche-peche-17h.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
+  document.addEventListener('cp:tab', e => { if (e.detail === 'briefing') { renderBriefing(); refreshForecast().then(renderBriefing); } if (e.detail === 'carnet') { renderJournal(); renderRecords(); } });
+  document.addEventListener('cp:theme', e => db.cfgSet('theme', e.detail));
+  window.addEventListener('online', () => refreshForecast(true).then(renderBriefing));
+}
+
+async function init() {
+  try { await openDB(); } catch (e) { toast('Stockage local indisponible : mode lecture seule.'); return; }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  ['theme', 'name', 'logo'].forEach(async k => { try { const v = localStorage.getItem('cp:' + k); if (v != null && (await db.cfgGet(k, null)) == null) await db.cfgSet(k, v); } catch (e) {} });   // copie du thème/nom/logo vers IndexedDB
+  await loadState(); S.fiche = await db.cfgGet('fiche', null);
+  $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade;
+  bind(); buildSettings(); renderAll();
+  if (S.active) { startWatch(); tickStart(); }
+  refreshForecast().then(renderBriefing);
+  root.CP = root.CP || {}; root.CP.db = db; root.CP.core = Core; root.CP.state = S; root.CP.addCatch = addCatch; root.CP.renderAll = renderAll; root.CP.reload = async () => { await loadState(); renderAll(); };
+}
+(document.readyState === 'loading') ? document.addEventListener('DOMContentLoaded', init) : init();
+})(typeof window !== 'undefined' ? window : globalThis);
