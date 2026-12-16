@@ -363,6 +363,22 @@ function buildBriefing(key) {
   const tMeteo = hr => meteoAt(rows, dayStartMs(key) + hr * 3600000), sim = similarDays(S.catches, key, tMeteo, 5);
   return { key, tt, moon, sum, saf: safety(sum), pk, cur, sim, strata: strataAdvice(sim, S.catches), hasMeteo: !!sum };
 }
+const dFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+function simVerdict(cs) {          // couleur d'après les étoiles de la journée (même barème que les sessions)
+  const st = sessionStars(cs, S.params); return st >= 3 ? { c: 'green', t: 'Belle pêche', st } : st === 2 ? { c: 'yellow', t: 'Résultat moyen', st } : { c: 'red', t: 'Mauvaise journée', st };
+}
+function simHtml(sim, lbl) {
+  if (!sim.length) return '<span class="muted">Pas encore de prises archivées avec météo. Lancez l\'enrichissement dans Outils › Import Excel.</span>';
+  const V = sim.map(s => simVerdict(s.catches)), n = c => V.filter(v => v.c === c).length;
+  const head = '<div class="simsum">Avec des conditions proches de ' + lbl + ' : <b>🟢 ' + n('green') + '</b> <b>🟡 ' + n('yellow') + '</b> <b>🔴 ' + n('red') + '</b></div>';
+  const cards = sim.map((s, i) => {
+    const v = V[i], pct = Math.round(s.score * 100), k = s.catches.length, fish = '🐟'.repeat(Math.min(k, 10)) + (k > 10 ? ' +' + (k - 10) : '');
+    const det = s.catches.map(c => esc(c.species) + ' ' + c.size + ' cm').join(' · ');
+    return '<details class="sim ' + v.c + (pct < 40 ? ' faint' : '') + '"><summary><div class="simhead"><span class="simdate">' + dFmt.format(new Date(s.date + 'T12:00:00Z')) + '</span><span class="simpct">' + pct + ' %</span></div>' +
+      '<div class="simbar"><i style="width:' + pct + '%"></i></div><div class="simfish" aria-label="' + k + ' prises">' + fish + '</div><div class="simverd"><span class="vdot"></span>' + v.t + ' <span class="simstars">' + starString(v.st) + '</span></div></summary><div class="simdet">' + det + '</div></details>';
+  }).join('');
+  return head + cards + '<p class="muted simlegend">🟢 belle pêche (3–4 ★) · 🟡 moyen (2 ★) · 🔴 mauvaise (0–1 ★). Touchez une carte pour le détail.</p>';
+}
 function renderBriefing() {
   if (!$('#tideChart')) return; const key = targetDay(), B = buildBriefing(key), lbl = key === dateKey(Date.now()) ? "aujourd'hui" : 'demain';
   $('#tideChart').className = ''; $('#tideChart').innerHTML = tideSvg(B.tt) + '<p class="muted">Indice estimé (modèle harmonique + pression + vent) pour ' + lbl + ' ' + fmtDateFr(key) + '. Ne remplace pas une source officielle.</p>';
@@ -370,9 +386,7 @@ function renderBriefing() {
   $('#tideTimes').innerHTML = k ? '<li>Début montée : <b>' + f(k.debutMontee) + '</b></li><li>Fin montée : <b>' + f(k.finMontee) + '</b></li><li>Début baisse : <b>' + f(k.debutBaisse) + '</b></li><li>Marée basse : <b>' + f(k.basse) + '</b></li><li>Courant du Grau maintenant : <b>' + esc(B.cur.sens) + ', ' + B.cur.force + '</b></li>' : '<li>Pas assez de variation estimée ce jour.</li>';
   const mn = B.moon; $('#moonBox').className = ''; $('#moonBox').innerHTML = '<b>' + mn.name + '</b> — ' + mn.illum + ' % illuminée, âge ' + mn.age + ' j<br><span class="muted">Impact : ' + mn.tide + '</span>';
   $('#peaksBox').className = ''; $('#peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.map(p => '<li>' + (p.major ? '⭐ ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">Lever ' + fmtTime(B.pk.sun.sunrise) + ' · coucher ' + fmtTime(B.pk.sun.sunset) + '. ⭐ = aube/crépuscule + changement de courant.</p>';
-  const sb = $('#similarBox'); sb.className = '';
-  sb.innerHTML = !B.sim.length ? '<span class="muted">Pas encore de prises archivées avec météo (importez vos Excel puis lancez l\'enrichissement).</span>' :
-    B.sim.map(s => '<div class="item"><b>' + fmtDateFr(s.date) + '</b> · ressemblance ' + Math.round(s.score * 100) + ' %<br>' + s.catches.map(c => esc(c.species) + ' ' + c.size + ' cm').join(', ') + '</div>').join('');
+  const sb = $('#similarBox'); sb.className = ''; sb.innerHTML = simHtml(B.sim, lbl);
   const st = $('#fiche-status'); const pinned = S.fiche && S.fiche.key === key;
   if (!B.hasMeteo) st.textContent = 'Pas de météo en mémoire. Connectez-vous une fois pour récupérer les prévisions.';
   else if (!pinned) st.textContent = 'Prévisions du ' + new Date(S.fetched).toLocaleString('fr-FR', { timeZone: TZ, dateStyle: 'short', timeStyle: 'short' }) + '. Fiche non générée.';
@@ -495,18 +509,24 @@ function renderRecords() {
 function renderAll() { fillZones(); renderSession(); renderJournal(); renderRecords(); renderBriefing(); }
 
 /* ---- Enrichissement historique ---- */
+function enrichSay(t) { ['#enrichStatus', '#histEnrich'].forEach(id => { const e = $(id); if (e) e.textContent = t; }); }
+function enrichPending() { const n = S.catches.filter(c => !c.meteo).length; enrichSay(n ? 'Météo à compléter : ' + n + ' prises. Appuyez sur « Lancer l\'enrichissement » (connexion requise).' : 'Toutes les prises ont leur météo.'); return n; }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function withRetry(fn) { let err; for (const d of [0, 4000, 12000, 30000]) { if (d) await wait(d); try { return await fn(); } catch (e) { err = e; } } throw err; }
 async function enrich() {
-  const todo = S.catches.filter(c => !c.meteo), st = $('#enrichStatus'); if (!todo.length) { st.textContent = 'Toutes les prises ont déjà leur météo.'; return; }
-  const dates = [...new Set(todo.map(c => c.date))].sort(), recentLimit = addDays(dateKey(Date.now()), -6); let done = 0;
+  if (S.enriching) return; const todo = S.catches.filter(c => !c.meteo); if (!todo.length) { enrichPending(); return; }
+  if (navigator.onLine === false) { enrichSay('Hors-ligne : relancez l\'enrichissement avec une connexion.'); return; }
+  S.enriching = true; const dates = [...new Set(todo.map(c => c.date))].sort(), recentLimit = addDays(dateKey(Date.now()), -6); let done = 0, skipped = 0;
   try {
     for (let i = 0; i < dates.length;) {
-      const chunk = [dates[i]]; let j = i + 1; while (j < dates.length && (Date.parse(dates[j]) - Date.parse(chunk[0])) / 86400000 <= 90) chunk.push(dates[j++]);
-      const rows = chunk[0] >= recentLimit ? await fetchRecent(S.params.lat, S.params.lon) : await fetchArchive(S.params.lat, S.params.lon, chunk[0], chunk[chunk.length - 1]);
-      for (const c of todo.filter(x => chunk.includes(x.date))) { const m = meteoAt(rows, c.ts); if (m) { c.meteo = m; c.moonAge = moonInfo(c.ts).age; await db.put('prises', c); done++; } }
-      st.textContent = 'Enrichissement : ' + done + ' / ' + todo.length; i = j; await new Promise(r => setTimeout(r, 400));
+      const chunk = [dates[i]]; let j = i + 1; while (j < dates.length && (Date.parse(dates[j]) - Date.parse(chunk[0])) / 86400000 <= 180) chunk.push(dates[j++]);
+      const rows = await withRetry(() => chunk[0] >= recentLimit ? fetchRecent(S.params.lat, S.params.lon) : fetchArchive(S.params.lat, S.params.lon, chunk[0], chunk[chunk.length - 1]));
+      for (const c of todo.filter(x => chunk.includes(x.date))) { const m = meteoAt(rows, c.ts); if (m) { c.meteo = m; c.moonAge = moonInfo(c.ts).age; await db.put('prises', c); done++; } else skipped++; }
+      enrichSay('Météo en cours : ' + done + ' / ' + todo.length + ' prises complétées…'); i = j; await wait(500);
     }
-  } catch (e) { st.textContent = 'Interrompu (' + done + ' complétées). Reconnectez-vous puis relancez.'; return; }
-  st.textContent = 'Terminé : ' + done + ' prises complétées.'; renderAll();
+    enrichSay('Terminé : ' + done + ' prises complétées' + (skipped ? ', ' + skipped + ' sans donnée disponible' : '') + '.'); toast('Météo ajoutée à ' + done + ' prises');
+  } catch (e) { enrichSay('Interrompu après ' + done + ' prises (' + e.message + '). Relancez : les prises déjà faites sont conservées.'); }
+  S.enriching = false; renderAll();
 }
 
 /* ---- Import de l'historique (JSON préparé à partir de vos Excel) ---- */
@@ -528,13 +548,13 @@ async function importPrises(data) {
 function buildImportCard() {
   const host = $('.subview[data-sub="import"]'); if (!host || $('#histCard')) return;
   const c = document.createElement('div'); c.className = 'card'; c.id = 'histCard';
-  c.innerHTML = '<h2>Historique 2022–2026</h2><p class="muted" id="histStatus"></p><div class="row"><button class="btn" id="btnLoadHist">Charger mes prises 2022–2026</button><label class="btn ghost filebtn">Choisir un fichier .json<input id="histFile" type="file" accept=".json,application/json" hidden></label></div><p class="muted">Les prises déjà présentes (même date, espèce et taille) ne sont jamais ajoutées deux fois.</p>';
+  c.innerHTML = '<h2>Historique 2022–2026</h2><p class="muted" id="histStatus"></p><p class="muted" id="histEnrich"></p><div class="row"><button class="btn" id="btnLoadHist">Charger mes prises 2022–2026</button><label class="btn ghost filebtn">Choisir un fichier .json<input id="histFile" type="file" accept=".json,application/json" hidden></label></div><p class="muted">Les prises déjà présentes (même date, espèce et taille) ne sont jamais ajoutées deux fois.</p>';
   host.insertBefore(c, host.firstChild);
   const st = $('#histStatus'), upd = () => { const n = S.catches.filter(x => x.imported).length; st.textContent = n ? n + ' prises importées dans le carnet.' : 'Aucune prise importée pour l\'instant.'; };
-  const run = async data => { try { st.textContent = 'Import en cours…'; const r = await importPrises(data); upd(); renderAll(); toast(r.added + ' prises ajoutées' + (r.dup ? ', ' + r.dup + ' déjà présentes' : '')); if (r.added && navigator.onLine) enrich(); } catch (e) { st.textContent = 'Import impossible : ' + e.message; } };
+  const run = async data => { try { st.textContent = 'Import en cours…'; const r = await importPrises(data); upd(); renderAll(); toast(r.added + ' prises ajoutées' + (r.dup ? ', ' + r.dup + ' déjà présentes' : '')); if (r.added) { enrichSay('Récupération de la météo… (quelques minutes, gardez l\'appli ouverte)'); enrich(); } } catch (e) { st.textContent = 'Import impossible : ' + e.message; } };
   $('#btnLoadHist').addEventListener('click', async () => { try { const r = await fetch('prises-2022-2026.json?v=1'); if (!r.ok) throw new Error('fichier prises-2022-2026.json absent du dépôt'); await run(await r.json()); } catch (e) { st.textContent = 'Import impossible : ' + e.message; } });
   $('#histFile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; try { await run(JSON.parse(await f.text())); } catch (er) { st.textContent = 'Fichier illisible : ' + er.message; } e.target.value = ''; });
-  upd();
+  upd(); enrichPending();
 }
 
 /* ---- Réglages avancés ---- */

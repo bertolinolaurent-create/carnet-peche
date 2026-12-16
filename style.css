@@ -65,3 +65,23 @@ label{display:block;font-size:.85rem;color:var(--muted)}
 .fiche ul.kv li{padding:3px 0}
 #tideChart{display:block;min-height:0;border:0;padding:0}
 #tideChart svg{display:block}
+
+/* Conditions identiques : lecture d'un coup d'œil */
+.simsum{margin:0 0 10px;font-size:.95rem}
+.simsum b{margin-left:8px;white-space:nowrap}
+details.sim{--vc:var(--line);margin:0 0 10px;border:1px solid var(--line);border-left:8px solid var(--vc);border-radius:12px;background:var(--bg)}
+details.sim.green{--vc:#16A34A}details.sim.yellow{--vc:#EAB308}details.sim.red{--vc:var(--danger)}
+details.sim.faint{opacity:.65}
+details.sim summary{list-style:none;cursor:pointer;padding:10px 12px;min-height:44px}
+details.sim summary::-webkit-details-marker{display:none}
+.simhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.simdate{font-weight:700;font-size:1.02rem}
+.simpct{font-weight:800;font-size:1.5rem;color:var(--vc);line-height:1}
+.simbar{height:8px;border-radius:99px;background:var(--line);margin:6px 0 8px;overflow:hidden}
+.simbar i{display:block;height:100%;background:var(--vc);border-radius:99px}
+.simfish{font-size:1.35rem;line-height:1.3;letter-spacing:1px;word-break:break-all}
+.simverd{display:flex;align-items:center;gap:8px;margin-top:4px;font-weight:600}
+.vdot{width:12px;height:12px;border-radius:50%;background:var(--vc);flex:none}
+.simstars{margin-left:auto;color:var(--gold);letter-spacing:1px}
+.simdet{padding:0 12px 10px;color:var(--muted);font-size:.9rem}
+.simlegend{margin:4px 0 0}
