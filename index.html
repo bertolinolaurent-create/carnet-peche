@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
@@ -134,7 +134,24 @@
       <button data-sub="import">Import Excel</button>
       <button data-sub="reglages">Réglages</button>
     </nav>
-    <div class="subview active" data-sub="appats"><div class="card"><h2>Récolte d'appâts naturels</h2><div id="baitBox" class="placeholder">—</div></div></div>
+    <div class="subview active" data-sub="appats">
+      <div class="card"><h2>Bilan de ma récolte</h2>
+        <p class="muted">Après la récolte, touchez une réponse pour chaque appât. Le reste (heure, marée, météo, lune) s'enregistre tout seul.</p>
+        <div class="bkrow"><h3>🪱 Vers du Ponant</h3><div class="ratebtns"><button class="rate r0" data-kind="Vers du Ponant" data-rate="0"><span>😕</span>Mauvaise</button><button class="rate r1" data-kind="Vers du Ponant" data-rate="1"><span>👍</span>Bonne</button><button class="rate r2" data-kind="Vers du Ponant" data-rate="2"><span>🤩</span>Très bonne</button></div></div>
+        <div class="bkrow"><h3>🦀 Crabes</h3><div class="ratebtns"><button class="rate r0" data-kind="Crabes" data-rate="0"><span>😕</span>Mauvaise</button><button class="rate r1" data-kind="Crabes" data-rate="1"><span>👍</span>Bonne</button><button class="rate r2" data-kind="Crabes" data-rate="2"><span>🤩</span>Très bonne</button></div></div>
+        <details class="bdet"><summary>Noter une récolte passée ou ajouter un lieu</summary>
+          <div class="grid2"><label>Date<input id="bDate" class="field" type="date"></label><label>Heure<input id="bTime" class="field" type="time"></label></div>
+          <label>Lieu<input id="bPlace" class="field" list="bPlaces" placeholder="ex. berge nord"></label><datalist id="bPlaces"></datalist>
+          <label>Note<input id="bNotes" class="field" placeholder="facultatif"></label>
+        </details>
+        <div class="row"><button class="btn ghost small" id="btnBaitUndo">↩ Annuler ma dernière réponse</button></div>
+      </div>
+      <div class="card"><h2>Mes statistiques</h2>
+        <div class="kindsel" id="bKind"><button class="active" data-kind="Vers du Ponant">🪱 Vers du Ponant</button><button data-kind="Crabes">🦀 Crabes</button></div>
+      </div>
+      <div class="card"><h2>🔮 Quand y aller ?</h2><div id="baitAdvice" class="placeholder">—</div></div>
+      <div class="card"><h2>📊 Ce que montrent vos récoltes</h2><div id="baitStats" class="placeholder">—</div></div>
+    </div>
     <div class="subview" data-sub="import">
       <div class="card"><h2>Import Excel</h2>
         <label class="btn filebtn">Choisir un fichier .xlsx<input id="xlsxInput" type="file" accept=".xlsx,.xls,.csv" hidden></label>
@@ -176,6 +193,6 @@
 
 <script src="ui.js?v=2"></script>
 <script src="engine.js?v=9"></script>
-<script src="features.js?v=4"></script>
+<script src="features.js?v=8"></script>
 </body>
 </html>

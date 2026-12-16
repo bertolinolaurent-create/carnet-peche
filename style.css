@@ -130,3 +130,20 @@ details.sim summary::-webkit-details-marker{display:none}
 .daybanner{padding:12px 14px;border-radius:12px;font-weight:700;margin-bottom:12px;text-align:center;letter-spacing:.02em}
 .daybanner.tomorrow{background:#0e7490;color:#fff}
 .daybanner.today{background:#b45309;color:#fff}
+
+.kindsel{display:flex;gap:8px}
+.kindsel button{flex:1;min-height:56px;font:inherit;font-size:1.1rem;border:2px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);cursor:pointer}
+.kindsel button.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.ratebtns{display:flex;gap:8px;margin:10px 0}
+.rate{flex:1;min-height:92px;border:0;border-radius:16px;font:inherit;font-weight:700;font-size:.95rem;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.rate span{font-size:2rem}
+.rate.r0{background:#b91c1c}.rate.r1{background:#15803d}.rate.r2{background:#0e7490}
+.rate:active{transform:scale(.96)}
+.bdet{margin-top:8px}.bdet summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--muted)}
+.chip{display:inline-block;padding:6px 12px;border-radius:999px;font-weight:700;margin:4px 4px 0 0;color:#fff}
+.chip.g{background:#15803d}.chip.y{background:#a16207}.chip.r{background:#b91c1c}
+#baitStats h3{margin:14px 0 2px;font-size:1rem}
+
+.bkrow h3{margin:14px 0 4px;font-size:1.1rem}
+.bkrow .ratebtns{margin:4px 0}
+.bkrow .rate{min-height:78px}

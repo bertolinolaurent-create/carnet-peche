@@ -435,7 +435,7 @@ async function buildXlsx() {
 async function buildZip() {
   await loadScript('jszip.min.js'); const st = S(), z = new JSZip(), photos = await CP.db.all('photos'), sessions = await CP.db.all('sessions');
   z.file('prises.json', JSON.stringify(st.catches)); z.file('sessions.json', JSON.stringify(sessions));
-  z.file('config.json', JSON.stringify({ version: 1, saved: new Date().toISOString(), params: st.params, zones: st.zones, extras: st.extras || {}, fiche: st.fiche || null }));
+  z.file('config.json', JSON.stringify({ version: 1, saved: new Date().toISOString(), params: st.params, zones: st.zones, extras: st.extras || {}, fiche: st.fiche || null, baits: await CP.db.cfgGet('baits', []) }));
   const idx = []; photos.forEach(p => { z.file('photos/' + p.id + '.jpg', p.blob); idx.push({ id: p.id, ts: p.ts, w: p.w, h: p.h }); }); z.file('photos.json', JSON.stringify(idx));
   z.file('prises.xlsx', await buildXlsx());
   return z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
@@ -461,7 +461,7 @@ function setupBackup() {
       for (const s of ['prises', 'sessions', 'photos']) await CP.db.clear(s);
       for (const c of pr) await CP.db.put('prises', c); for (const s of ses) await CP.db.put('sessions', s);
       for (const p of idx) { const fl = z.file('photos/' + p.id + '.jpg'); if (fl) await CP.db.put('photos', { id: p.id, ts: p.ts, w: p.w, h: p.h, blob: await fl.async('blob') }); }
-      if (cfg.params) await CP.db.cfgSet('params', cfg.params); if (cfg.zones) await CP.db.cfgSet('zones', cfg.zones); if (cfg.extras) await CP.db.cfgSet('extras', cfg.extras);
+      if (cfg.params) await CP.db.cfgSet('params', cfg.params); if (cfg.zones) await CP.db.cfgSet('zones', cfg.zones); if (cfg.extras) await CP.db.cfgSet('extras', cfg.extras); if (cfg.baits) await CP.db.cfgSet('baits', cfg.baits);
       await CP.reload(); await markSaved('restaurée'); toast('Sauvegarde restaurée : ' + pr.length + ' prises');
     } catch (er) { toast('Restauration impossible : ' + er.message); }
   });
@@ -471,7 +471,75 @@ function setupBackup() {
 /* =====================================================================
    9. DÉMARRAGE
    ===================================================================== */
-function init() {
+
+/* ===== Appâts : notation en 1 clic, conditions auto, statistiques ===== */
+const BAIT_KINDS = { 'Crabes': '🦀', 'Vers du Ponant': '🪱' }, RATE = [{ e: '😕', t: 'Pas bonne' }, { e: '👍', t: 'Bonne' }, { e: '🤩', t: 'Très bonne' }], MIN_PRED = 10, MIN_BUCKET = 3;
+let bKind = 'Vers du Ponant', baitsCache = [];
+const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+function condAt(ts) {
+  const C = CP.core, st = S(), tp = st.params.tide, rows = st.forecast || [];
+  const ex = C.findExtrema(C.levelSeries(ts - 14 * 3600000, ts + 14 * 3600000, 10, tp, rows)), prev = ex.filter(e => e.t <= ts).pop(), next = ex.find(e => e.t > ts); let phase = null;
+  if (prev && next) { if (Math.min(ts - prev.t, next.t - ts) <= 3600000) { const e = ts - prev.t <= next.t - ts ? prev : next; phase = e.type === 'low' ? 'Marée basse' : 'Marée haute'; } else phase = prev.type === 'low' ? 'Marée montante' : 'Marée descendante'; }
+  const m = C.meteoAt(rows, ts), mo = C.moonInfo(ts), t = mo.tide || '';
+  return { phase, hour: C.parisParts(ts).h, month: C.parisParts(ts).m, wind: m ? Math.round(m.wind) : null, gust: m ? Math.round(m.gust) : null, dir: m ? m.dir : null, press: m ? Math.round(m.press) : null, temp: m ? Math.round(m.temp * 10) / 10 : null, moon: /vives/i.test(t) ? 'Vives-eaux' : /mortes/i.test(t) ? 'Mortes-eaux' : 'Entre les deux', moonAge: mo.age };
+}
+const FACTORS = [
+  ['Marée', c => c.phase], ['Moment de la journée', c => c.hour < 9 ? 'Tôt le matin (avant 9h)' : c.hour < 12 ? 'Matinée (9h–12h)' : c.hour < 17 ? 'Après-midi (12h–17h)' : 'Soir (après 17h)'],
+  ['Vent', c => c.wind == null ? null : c.wind < 10 ? 'Calme (moins de 10 km/h)' : c.wind < 20 ? 'Modéré (10–20 km/h)' : 'Fort (20 km/h et +)'],
+  ['Température de l\'air', c => c.temp == null ? null : c.temp < 8 ? 'Froid (moins de 8°)' : c.temp < 15 ? 'Frais (8–15°)' : c.temp < 22 ? 'Doux (15–22°)' : 'Chaud (22° et +)'],
+  ['Lune / coefficient', c => c.moon], ['Mois', c => MOIS_FR[c.month - 1]]];
+function learn(kind) {
+  const L = baitsCache.filter(b => b.kind === kind && b.rate != null && b.cond), out = FACTORS.map(([name, fn]) => { const g = {}; L.forEach(b => { const k = fn(b.cond); if (k == null) return; (g[k] = g[k] || []).push(b.rate); }); return { name, fn, g: Object.entries(g).map(([k, v]) => ({ k, n: v.length, avg: v.reduce((s, x) => s + x, 0) / v.length })).sort((a, b) => b.avg - a.avg) }; });
+  return { L, out };
+}
+function scoreCond(model, c) { const s = []; model.out.forEach(f => { const k = f.fn(c); const r = k == null ? null : f.g.find(x => x.k === k); if (r && r.n >= MIN_BUCKET) s.push(r.avg / 2); }); return s.length >= 2 ? Math.round(100 * s.reduce((a, b) => a + b, 0) / s.length) : null; }
+const hh = h => h + 'h';
+function renderBaitAdvice() {
+  const box = $('#baitAdvice'); if (!box || !CP.state) return; const C = CP.core, st = S(), model = learn(bKind), n = model.L.length, today = C.dateKey(Date.now()); let out = '';
+  if (n < MIN_PRED) {
+    out = '<p>Pas encore assez de récoltes notées pour <b>' + bKind + '</b> : <b>' + n + ' / ' + MIN_PRED + '</b>. Notez chaque sortie, les prévisions personnalisées arrivent après ' + MIN_PRED + ' notes.</p><div class="sr-bar"><i style="width:' + Math.round(100 * n / MIN_PRED) + '%"></i></div><h3>En attendant : repères de marée basse</h3>';
+    for (let i = 0; i < 3; i++) { const key = C.addDays(today, i), B = CP.buildBriefing(key), k = B.tt && B.tt.keys; out += '<div class="item"><b>' + (['Aujourd\'hui', 'Demain', 'Après-demain'][i]) + '</b> <small class="muted">' + C.fmtDateFr(key) + '</small><br>' + (k && k.basse ? 'Marée basse vers <b>' + C.fmtTime(k.basse) + '</b>' + (B.sum ? ' · vent ' + Math.round(B.sum.wind) + ' km/h' : '') : '<span class="muted">Pas de marée basse nette estimée.</span>') + '</div>'; }
+  } else {
+    out = '<p class="muted">D\'après vos ' + n + ' récoltes de ' + bKind + ' et les prévisions.</p>';
+    for (let i = 0; i < 3; i++) {
+      const key = C.addDays(today, i), d0 = C.dayStartMs(key), hrs = []; for (let h = 6; h <= 21; h++) { const ts = d0 + h * 3600000 + 1800000; if (ts < Date.now() - 1800000) continue; const sc = scoreCond(model, condAt(ts)); if (sc != null) hrs.push({ h, sc }); }
+      hrs.sort((a, b) => b.sc - a.sc); const top = hrs.slice(0, 3).sort((a, b) => a.h - b.h);
+      out += '<div class="item"><b>' + (['Aujourd\'hui', 'Demain', 'Après-demain'][i]) + '</b> <small class="muted">' + C.fmtDateFr(key) + '</small><br>' + (top.length ? top.map(x => '<span class="chip ' + (x.sc >= 66 ? 'g' : x.sc >= 40 ? 'y' : 'r') + '">' + hh(x.h) + ' · ' + x.sc + ' %</span>').join(' ') : '<span class="muted">Pas de prévision exploitable (connectez-vous une fois).</span>') + '</div>';
+    }
+    out += '<p class="muted">Le pourcentage compare les conditions prévues à celles de vos meilleures récoltes. Il s\'affine à chaque note.</p>';
+  }
+  box.className = ''; box.innerHTML = out;
+}
+function renderBaitStats() {
+  const box = $('#baitStats'); if (!box) return; const model = learn(bKind);
+  if (!model.L.length) { box.className = 'placeholder'; box.textContent = 'Les statistiques apparaîtront dès votre première récolte notée.'; return; }
+  const tot = [0, 0, 0]; model.L.forEach(b => tot[b.rate]++);
+  box.className = ''; box.innerHTML = '<div class="bigrow">' + RATE.map((r, i) => '<div class="bigstat"><div class="bs-sp">' + r.e + ' ' + r.t + '</div><div class="bs-n">' + tot[i] + '</div></div>').join('') + '</div>' +
+    model.out.map(f => f.g.length ? '<h3>' + f.name + '</h3>' + f.g.map((x, i) => { const p = Math.round(100 * x.avg / 2); return '<div class="stratarow"><div class="sr-top"><span>' + (i === 0 && x.n >= MIN_BUCKET ? '⭐ ' : '') + esc(x.k) + '</span><b>' + p + ' %</b></div><div class="sr-bar"><i style="width:' + p + '%"></i></div><small class="muted">' + x.n + ' récolte' + (x.n > 1 ? 's' : '') + (x.n < MIN_BUCKET ? ' · trop peu pour conclure' : '') + '</small></div>'; }).join('') : '').join('') +
+    '<p class="muted">100 % = toutes les récoltes dans ces conditions étaient « très bonnes ». ⭐ = meilleures conditions (3 récoltes minimum).</p>';
+}
+async function renderBaits() {
+  if (!$('#baitAdvice')) return; baitsCache = await CP.db.cfgGet('baits', []);
+  const pl = $('#bPlaces'); if (pl) pl.innerHTML = [...new Set(baitsCache.map(b => b.place).filter(Boolean))].map(n => '<option value="' + esc(n) + '">').join('');
+  renderBaitAdvice(); renderBaitStats();
+}
+function initBaits() {
+  if (!$('#bKind')) return; const p2 = n => String(n).padStart(2, '0');
+  const setNow = () => { const d = new Date(); $('#bDate').value = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); $('#bTime').value = p2(d.getHours()) + ':' + p2(d.getMinutes()); }; setNow();
+  $('#bKind').addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; bKind = b.dataset.kind; $$('#bKind button').forEach(x => x.classList.toggle('active', x === b)); renderBaits(); });
+  document.addEventListener('click', async e => {
+    const r = e.target.closest('.rate'); if (r && $('#bKind')) {
+      const kind = r.dataset.kind; bKind = kind; $$('#bKind button').forEach(x => x.classList.toggle('active', x.dataset.kind === kind)); const rate = +r.dataset.rate, date = $('#bDate').value, hhmm = $('#bTime').value || '00:00', ts0 = new Date(date + 'T' + hhmm).getTime(), ts = isNaN(ts0) ? Date.now() : ts0, cond = condAt(ts);
+      const list = await CP.db.cfgGet('baits', []); list.push({ id: Date.now(), ts, date, hhmm, kind, rate, cond, place: $('#bPlace').value.trim(), notes: $('#bNotes').value.trim() });
+      await CP.db.cfgSet('baits', list); const n = (await CP.db.cfgGet('unsaved', 0)) + 1; await CP.db.cfgSet('unsaved', n);
+      $('#bNotes').value = ''; setNow(); toast(BAIT_KINDS[kind] + ' ' + kind + ' : ' + RATE[rate].e + ' enregistré ✓'); renderBaits(); return;
+    }
+    if (e.target.closest('#btnBaitUndo')) { const list = await CP.db.cfgGet('baits', []); const i = list.length - 1; if (i < 0) { toast('Aucune note à annuler.'); return; } list.splice(i, 1); await CP.db.cfgSet('baits', list); toast('Dernière note annulée'); renderBaits(); }
+  });
+  CP.onRender.push(renderBaits); renderBaits();
+  document.querySelector('.subtabs[data-group="outils"] [data-sub="appats"]').addEventListener('click', renderBaits); document.querySelector('#tabbar [data-tab="outils"]').addEventListener('click', renderBaits);
+}
+function init() { initBaits();
   setupVoice(); setupPhotos(); setupMap(); setupImport(); setupBackup();
   $('#gpxInput').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await importGpx(f); } catch (er) { $('#gpxReport').textContent = 'Import GPX impossible : ' + er.message; } });
   renderZones();
