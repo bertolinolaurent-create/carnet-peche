@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 
@@ -23,14 +23,17 @@
 
   <!-- 1. BRIEFING -->
   <section id="tab-briefing" class="view active">
+    <nav class="subtabs" data-group="briefing"><button class="active" data-sub="demain">📅 Demain</button><button data-sub="today">☀️ Aujourd'hui</button></nav>
+    <div class="subview active" data-sub="demain">
+      <div class="daybanner tomorrow" id="banTomorrow">📅 PRÉVISIONS DE DEMAIN</div>
     <div class="card" id="fiche-j1">
       <h2><svg class="rodicon" viewBox="0 0 64 66" width="30" height="30" aria-hidden="true" style="vertical-align:-7px;margin-right:6px"><path d="M6 58 L38 6" stroke="#06b6d4" stroke-width="4" stroke-linecap="round" fill="none"/><circle cx="16" cy="44" r="5" fill="none" stroke="#06b6d4" stroke-width="3"/><path d="M38 6 Q54 4 54 22 L54 33" stroke="#94a3b8" stroke-width="2" fill="none"/><ellipse cx="54" cy="45" rx="6" ry="11" fill="#fbbf24"/><path d="M54 55 L47 64 L61 64 Z" fill="#f59e0b"/><circle cx="52" cy="40" r="1.6" fill="#0f2447"/></svg>Tactique demain</h2>
       <p class="muted" id="fiche-status">Aucune fiche générée. Disponible chaque jour à 17h00.</p>
       <div class="row"><button class="btn" id="btnGenFiche">Générer la fiche J+1</button><button class="btn ghost" id="btnShareFiche">Partager</button></div>
     </div>
-    <div class="card"><h2>Marées &amp; courants du Grau</h2><div id="tideChart" class="placeholder">Courbe (indice estimé)</div><ul class="kv" id="tideTimes"></ul></div>
-    <div class="card"><h2>Phase lunaire</h2><div id="moonBox" class="placeholder">—</div></div>
-    <div class="card"><h2>Pics d'activité</h2><div id="peaksBox" class="placeholder">—</div></div>
+    <div class="card"><h2>Marées &amp; courants du Grau (demain)</h2><div id="tideChart" class="placeholder">Courbe (indice estimé)</div><ul class="kv" id="tideTimes"></ul></div>
+    <div class="card"><h2>Phase lunaire (demain)</h2><div id="moonBox" class="placeholder">—</div></div>
+    <div class="card"><h2>Pics d'activité (demain)</h2><div id="peaksBox" class="placeholder">—</div></div>
     <div class="card"><h2>Jours jumeaux</h2><p class="muted">Les sorties passées qui ressemblent à demain</p><div id="similarBox" class="placeholder">—</div></div>
     <div class="card"><h2>Raccourcis</h2>
       <div class="links">
@@ -39,6 +42,25 @@
         <a class="btn ghost" target="_blank" rel="noopener" href="https://web.fishingpoints.app/">Fishing Points</a>
         <a class="btn ghost" target="_blank" rel="noopener" href="https://www.tide-forecast.com/tide/La-Grande-Motte/tide-times">Marées La Grande-Motte</a>
       </div>
+    </div>
+  
+    </div>
+    <div class="subview" data-sub="today">
+      <div class="daybanner today" id="banToday">☀️ CONDITIONS D'AUJOURD'HUI</div>
+      <div class="card"><h2>Récap du jour</h2><div id="todayBody" class="placeholder">—</div><div class="row"><button class="btn" id="btnRefreshToday">Actualiser</button></div></div>
+      <div class="card"><h2>Marées &amp; courants du Grau (aujourd'hui)</h2><div id="tideChartT" class="placeholder">—</div><ul class="kv" id="tideTimesT"></ul></div>
+      <div class="card"><h2>Phase lunaire (aujourd'hui)</h2><div id="moonBoxT" class="placeholder">—</div></div>
+      <div class="card"><h2>Pics d'activité (aujourd'hui)</h2><div id="peaksBoxT" class="placeholder">—</div></div>
+      <div class="card"><h2>Jours jumeaux d'aujourd'hui</h2><div id="similarBoxT" class="placeholder">—</div></div>
+    <div class="card"><h2>Raccourcis</h2>
+      <div class="links">
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://marine.meteoconsult.fr/meteo-marine/bulletin-detaille/port-89/previsions-meteo-la-grande-motte-aujourdhui">Météo Consult Marine</a>
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://www.windy.com/43.558/4.085?43.535,4.105,12">Windy Ponant</a>
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://web.fishingpoints.app/">Fishing Points</a>
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://www.tide-forecast.com/tide/La-Grande-Motte/tide-times">Marées La Grande-Motte</a>
+      </div>
+    </div>
+  
     </div>
   </section>
 
@@ -153,7 +175,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=2"></script>
-<script src="engine.js?v=8"></script>
-<script src="features.js?v=3"></script>
+<script src="engine.js?v=9"></script>
+<script src="features.js?v=4"></script>
 </body>
 </html>

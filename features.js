@@ -267,7 +267,7 @@ function zoneScores() {
 function renderZones() {
   const ul = $('#zoneList'); if (!ul || !CP.state) return; const st = S(); let note = $('#zoneNote'); if (!note) { note = document.createElement('p'); note.id = 'zoneNote'; note.className = 'muted'; ul.parentNode.insertBefore(note, ul); }
   const sc = zoneScores(); let saf = null; try { const B = CP.buildBriefing(CP.targetDay()); saf = B && B.saf; } catch (e) {}
-  note.textContent = 'Note de 1 à 5 ★ d\'après ' + sc.basis + '. « — » = pas encore de prise dans cette zone.';
+  const tk = CP.targetDay(), isToday = tk === new Date().toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' }); note.textContent = 'Pastilles de sécurité et notes calculées pour ' + (isToday ? "AUJOURD'HUI" : 'DEMAIN') + ' (' + tk.split('-').reverse().join('/') + '). Note de 1 à 5 ★ d\'après ' + sc.basis + '. « — » = pas encore de prise dans cette zone.';
   ul.innerHTML = st.zones.map(z => {
     const stars = sc.stars[z.id], rule = SAFETY_RULE[z.id] || 'kayak', lv = saf && saf[rule] ? LV[saf[rule].level] + ' ' : '';
     return '<li data-z="' + esc(z.id) + '"><i style="background:' + esc(z.color) + '"></i><div class="zinfo"><b>' + esc(z.name) + '</b>' + (z.provisional ? ' <small class="muted">(à positionner)</small>' : '') + '<div class="zmeta">' + lv + (stars ? '<span class="zstars">' + '★'.repeat(stars) + '☆'.repeat(5 - stars) + '</span>' : '<span class="muted">—</span>') + '</div></div>' +

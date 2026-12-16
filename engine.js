@@ -327,6 +327,7 @@ const toast = m => (window.CP && CP.toast) ? CP.toast(m) : null;
 const S = { params: deepMerge(DEFAULTS, {}), wParams: null, zones: [], catches: [], forecast: null, fetched: 0, active: null, watch: null, timer: null, last: null };
 
 function weightParams() { const cal = S.cal || {}; return { loup: cal.loup || S.params.weight.loup, daurade: cal.daurade || S.params.weight.daurade }; }
+const tomorrowKey = () => addDays(dateKey(Date.now()), 1);
 function targetDay() { const now = Date.now(), k = dateKey(now); return parisParts(now).h >= 17 ? addDays(k, 1) : k; }
 function inSeason(key) { const m = +key.split('-')[1]; return m >= 3; }
 
@@ -356,9 +357,9 @@ function tideSvg(tt) {
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Courbe du niveau d\'eau estimé">' + g + '<text x="2" y="' + (pt + 4) + '" font-size="10" fill="var(--muted)">' + Math.round(mx) + ' cm</text><text x="2" y="' + (H - pb) + '" font-size="10" fill="var(--muted)">' + Math.round(mn) + '</text><path d="' + d + '" fill="none" stroke="var(--accent)" stroke-width="2.2"/>' + nowX + lab + '</svg>';
 }
 const dot = l => '<span class="dot ' + l + '"></span>';
-function buildBriefing(key) {
+function buildBriefing(key, fromHr) {
   const rows = S.forecast || [], tp = S.params.tide, tt = tideKeyTimes(key, tp, rows), mid = dayStartMs(key) + 12 * 3600000, moon = moonInfo(mid);
-  const sum = summarize(rows, key, 5, 21), pk = activityPeaks(key, tt, S.params.lat, S.params.lon);
+  const sum = summarize(rows, key, fromHr == null ? 5 : fromHr, 21), pk = activityPeaks(key, tt, S.params.lat, S.params.lon);
   const nowSlope = slopeAt(Date.now(), tp, rows), cur = currentIndex(nowSlope, tp);
   const tMeteo = hr => meteoAt(rows, dayStartMs(key) + hr * 3600000), sim = similarDays(S.catches, key, tMeteo, 5);
   return { key, tt, moon, sum, saf: safety(sum), pk, cur, sim, strata: strataAdvice(sim, S.catches), hasMeteo: !!sum };
@@ -379,14 +380,23 @@ function simHtml(sim, lbl) {
   }).join('');
   return head + cards + '<p class="muted simlegend">🟢 belle pêche (3–4 ★) · 🟡 moyen (2 ★) · 🔴 mauvaise (0–1 ★). Touchez une carte pour le détail.</p>';
 }
-function renderBriefing() {
-  if (!$('#tideChart')) return; const key = targetDay(), B = buildBriefing(key), lbl = key === dateKey(Date.now()) ? "aujourd'hui" : 'demain';
-  $('#tideChart').className = ''; $('#tideChart').innerHTML = tideSvg(B.tt) + '<p class="muted">Indice estimé (modèle harmonique + pression + vent) pour ' + lbl + ' ' + fmtDateFr(key) + '. Ne remplace pas une source officielle.</p>';
+function renderDay(key, sfx, lbl, today) {
+  const q = id => $('#' + id + sfx), h = parisParts(Date.now()).h, from = today ? Math.min(Math.max(h, 5), 20) : null, B = buildBriefing(key, from);
+  q('tideChart').className = ''; q('tideChart').innerHTML = tideSvg(B.tt) + '<p class="muted">Indice estimé (modèle harmonique + pression + vent) pour ' + lbl + ' ' + fmtDateFr(key) + '. Ne remplace pas une source officielle.</p>';
   const k = B.tt.keys, f = t => t ? fmtTime(t) : '—';
-  $('#tideTimes').innerHTML = k ? '<li>Début montée : <b>' + f(k.debutMontee) + '</b></li><li>Fin montée : <b>' + f(k.finMontee) + '</b></li><li>Début baisse : <b>' + f(k.debutBaisse) + '</b></li><li>Marée basse : <b>' + f(k.basse) + '</b></li><li>Courant du Grau maintenant : <b>' + esc(B.cur.sens) + ', ' + B.cur.force + '</b></li>' : '<li>Pas assez de variation estimée ce jour.</li>';
-  const mn = B.moon; $('#moonBox').className = ''; $('#moonBox').innerHTML = '<b>' + mn.name + '</b> — ' + mn.illum + ' % illuminée, âge ' + mn.age + ' j<br><span class="muted">Impact : ' + mn.tide + '</span>';
-  $('#peaksBox').className = ''; $('#peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.map(p => '<li>' + (p.major ? '⭐ ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">Lever ' + fmtTime(B.pk.sun.sunrise) + ' · coucher ' + fmtTime(B.pk.sun.sunset) + '. ⭐ = aube/crépuscule + changement de courant.</p>';
-  const sb = $('#similarBox'); sb.className = ''; sb.innerHTML = simHtml(B.sim, lbl);
+  q('tideTimes').innerHTML = k ? '<li>Début montée : <b>' + f(k.debutMontee) + '</b></li><li>Fin montée : <b>' + f(k.finMontee) + '</b></li><li>Début baisse : <b>' + f(k.debutBaisse) + '</b></li><li>Marée basse : <b>' + f(k.basse) + '</b></li>' + (today ? '<li>Courant du Grau maintenant : <b>' + esc(B.cur.sens) + ', ' + B.cur.force + '</b></li>' : '') : '<li>Pas assez de variation estimée ce jour.</li>';
+  const mn = B.moon; q('moonBox').className = ''; q('moonBox').innerHTML = '<b>' + mn.name + '</b> — ' + mn.illum + ' % illuminée, âge ' + mn.age + ' j<br><span class="muted">Impact : ' + mn.tide + '</span>';
+  q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.map(p => '<li>' + (p.major ? '⭐ ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">Lever ' + fmtTime(B.pk.sun.sunrise) + ' · coucher ' + fmtTime(B.pk.sun.sunset) + '. ⭐ = aube/crépuscule + changement de courant.</p>';
+  const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B.sim, lbl);
+  B.from = from; return B;
+}
+const fmtLong = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+const longDate = key => fmtLong.format(new Date(key + 'T12:00:00Z'));
+function renderBriefing() {
+  if (!$('#tideChart')) return; const key = tomorrowKey(), k0 = dateKey(Date.now()), B = renderDay(key, '', 'demain', false), B0 = renderDay(k0, 'T', "aujourd'hui", true);
+  $('#banTomorrow').textContent = '📅 PRÉVISIONS DE DEMAIN : ' + longDate(key); $('#banToday').textContent = "☀️ CONDITIONS D'AUJOURD'HUI : " + longDate(k0) + ' (mis à jour ' + fmtTime(Date.now()) + ')';
+  const tb = $('#todayBody'); tb.className = '';
+  tb.innerHTML = B0.hasMeteo ? ficheHtml({ key: k0, title: "Conditions d'aujourd'hui, " + longDate(k0), range: 'de ' + B0.from + 'h à 21h', sum: B0.sum, saf: B0.saf, keys: B0.tt.keys, moon: B0.moon, strata: B0.strata }) : '<p class="muted">Pas de météo en mémoire. Connectez-vous une fois pour récupérer les prévisions.</p>';
   const st = $('#fiche-status'); const pinned = S.fiche && S.fiche.key === key;
   if (!B.hasMeteo) st.textContent = 'Pas de météo en mémoire. Connectez-vous une fois pour récupérer les prévisions.';
   else if (!pinned) st.textContent = 'Prévisions du ' + new Date(S.fetched).toLocaleString('fr-FR', { timeZone: TZ, dateStyle: 'short', timeStyle: 'short' }) + '. Fiche non générée.';
@@ -394,7 +404,7 @@ function renderBriefing() {
 }
 function ficheHtml(F) {
   if (!F) return ''; const sf = F.saf, row = (n, o) => o ? '<li>' + dot(o.level) + '<b>' + n + '</b> : ' + esc(o.text) + '</li>' : '';
-  return '<div class="fiche"><h3>Fiche du ' + fmtDateFr(F.key) + '</h3>' + (F.sum ? '<p>Vent ' + Math.round(F.sum.wind) + ' km/h (rafales ' + Math.round(F.sum.gust) + ') du ' + cardinal(F.sum.dir) + ' · pression ' + Math.round(F.sum.press) + ' hPa' + (F.sum.pressTrend != null ? ' (' + (F.sum.pressTrend >= 0 ? '+' : '') + F.sum.pressTrend.toFixed(1) + ')' : '') + (F.sum.storm ? ' · ⚠️ orage' : '') + '</p>' : '<p class="muted">Pas de météo disponible.</p>') +
+  return '<div class="fiche"><h3>' + esc(F.title || ('Fiche de demain, ' + fmtDateFr(F.key))) + '</h3><p class="muted">Prévisions ' + (F.range || 'de 5h à 21h') + '</p>' + (F.sum ? '<p>Vent ' + Math.round(F.sum.wind) + ' km/h (rafales ' + Math.round(F.sum.gust) + ') du ' + cardinal(F.sum.dir) + ' · pression ' + Math.round(F.sum.press) + ' hPa' + (F.sum.pressTrend != null ? ' (' + (F.sum.pressTrend >= 0 ? '+' : '') + F.sum.pressTrend.toFixed(1) + ')' : '') + (F.sum.storm ? ' · ⚠️ orage' : '') + '</p>' : '<p class="muted">Pas de météo disponible.</p>') +
     (sf ? '<ul class="kv">' + row('Kayak / annexe', sf.kayak) + row("Plage de l'Espiguette", sf.espiguette) + row('Ponton Grégau', sf.ponton) + row('Canal du Vidourle', sf.vidourle) + '</ul>' : '') +
     (F.keys ? '<p>Marée (indice) : montée dès <b>' + (F.keys.debutMontee ? fmtTime(F.keys.debutMontee) : '—') + '</b>, haute <b>' + fmtTime(F.keys.finMontee) + '</b>, basse <b>' + (F.keys.basse ? fmtTime(F.keys.basse) : '—') + '</b>.</p>' : '') +
     '<p>' + esc(F.moon.name) + ' (' + F.moon.illum + ' %), ' + esc(F.moon.tide) + '</p>' + (F.strata ? '<p>Leurre à loup conseillé : <b>' + esc(F.strata.label) + '</b> (' + esc(F.strata.basis) + ').</p>' : '') +
@@ -405,7 +415,7 @@ function renderFiche(B) {
   box.innerHTML = S.fiche && S.fiche.key === B.key ? ficheHtml(S.fiche) : '';
 }
 async function generateFiche(auto) {
-  await refreshForecast(true); const key = targetDay(); if (!auto && !inSeason(key)) toast('Hors saison (1er mars – 31 décembre) : fiche générée quand même.');
+  await refreshForecast(true); const key = tomorrowKey(); if (!auto && !inSeason(key)) toast('Hors saison (1er mars – 31 décembre) : fiche générée quand même.');
   const B = buildBriefing(key); if (!B.hasMeteo) { if (!auto) toast('Aucune météo disponible. Connectez-vous une fois.'); return; }
   S.fiche = { key, generated: Date.now(), sum: B.sum, saf: B.saf, keys: B.tt.keys, moon: B.moon, strata: B.strata, sim: B.sim.map(s => ({ date: s.date, score: s.score })) };
   await db.cfgSet('fiche', S.fiche); renderBriefing(); toast((auto ? 'Fiche automatique du ' : 'Fiche du ') + fmtDateFr(key) + (auto ? ' prête.' : ' figée.'));
@@ -590,7 +600,7 @@ function bind() {
   $('#btnSaveCatch').addEventListener('click', saveCatch);
   $('#btnBlank').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.blank = true; await db.cfgSet('activeSession', S.active); toast('Bredouille notée (0 ★ si aucune prise).'); });
   $('#btnTouch').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.touches++; await db.cfgSet('activeSession', S.active); toast('Touche n° ' + S.active.touches); });
-  $('#btnGenFiche').addEventListener('click', generateFiche);
+  $('#btnGenFiche').addEventListener('click', () => generateFiche()); $('#btnRefreshToday').addEventListener('click', async () => { await refreshForecast(true); renderBriefing(); toast('Conditions du jour actualisées.'); });
   $('#btnShareFiche').addEventListener('click', async () => { if (!S.fiche) return toast("Générez d'abord la fiche."); const t = ficheText(S.fiche); try { if (navigator.share) await navigator.share({ title: 'Fiche pêche', text: t }); else { await navigator.clipboard.writeText(t); toast('Fiche copiée.'); } } catch (e) {} });
   $('#btnEnrich').addEventListener('click', enrich); $('#yearSel').addEventListener('change', renderRecords); $('#strataYearSel').addEventListener('change', renderRecords);
   $('#journalList').addEventListener('click', async e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirm('Supprimer cette prise ?')) return; const id = +b.dataset.del; await db.del('prises', id); S.catches = S.catches.filter(c => c.id !== id); renderAll(); });
@@ -627,7 +637,7 @@ async function init() {
   /* Fiche J+1 automatique : à l'ouverture (lien de l'alerte 17h ?briefing=demain) ou dès que l'appli est ouverte après 17h */
   let autoBusy = false;
   const autoFiche = async (force) => {
-    if (autoBusy) return; const key = targetDay(), after17 = parisParts(Date.now()).h >= 17;
+    if (autoBusy) return; const key = tomorrowKey(), after17 = parisParts(Date.now()).h >= 17;
     if (!force && !(after17 && inSeason(key))) return; if (S.fiche && S.fiche.key === key) return;
     autoBusy = true; try { await generateFiche(true); } catch (e) { /* hors ligne : la fiche sera faite à la prochaine ouverture */ } finally { autoBusy = false; }
   };

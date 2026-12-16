@@ -126,3 +126,7 @@ details.sim summary::-webkit-details-marker{display:none}
 .sr-bar{height:10px;border-radius:6px;background:rgba(127,127,127,.2);margin-top:4px;overflow:hidden}
 .sr-bar i{display:block;height:100%;background:var(--accent,#06b6d4);border-radius:6px}
 .bigrow{margin-top:12px}
+
+.daybanner{padding:12px 14px;border-radius:12px;font-weight:700;margin-bottom:12px;text-align:center;letter-spacing:.02em}
+.daybanner.tomorrow{background:#0e7490;color:#fff}
+.daybanner.today{background:#b45309;color:#fff}
