@@ -439,11 +439,12 @@ function seasonHtml(key) {
   return '<p>🐟 ' + loup + '</p><p>🐠 ' + dor + '</p><p class="muted">Sources : Ifremer / FAO (loup), Parc national des Calanques et Ifremer (daurade). Information, sans effet sur les calculs.</p>';
 }
 function waterHtml(key) {
-  const d0 = dayStartMs(key), r = (S.marine || []).filter(x => x.t >= d0 + 5 * 3600000 && x.t <= d0 + 21 * 3600000); if (!r.length) return '<span class="muted">Pas de donnée marine pour ce jour (connexion requise, ou point hors couverture).</span>';
-  const av = f => { const v = r.map(f).filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; }, mx = f => { const v = r.map(f).filter(x => x != null); return v.length ? Math.max.apply(null, v) : null; }, fr = (v, u, d) => v == null ? '—' : v.toFixed(d == null ? 1 : d).replace('.', ',') + u;
-  const sst = av(x => x.sst), wave = mx(x => x.wave), per = av(x => x.wper), sl = av(x => x.sl);
-  return '<ul class="kv"><li>Température de la mer : <b>' + fr(sst, ' °C') + '</b></li><li>Houle : <b>' + fr(wave, ' m') + '</b>' + (per != null ? ' (période ' + fr(per, ' s', 0) + ')' : '') + '</li><li>Niveau de la mer (modèle) : <b>' + (sl == null ? '—' : (sl >= 0 ? '+' : '') + fr(sl * 100, ' cm', 0)) + '</b></li></ul><p class="muted">Valeurs d\'un modèle marin à grande maille : indicatives pour la mer, pas pour l\'étang du Ponant (plus chaud l\'été, plus froid l\'hiver).</p>';
+  const t7 = dayStartMs(key) + 7 * 3600000; let best = null, bd = Infinity; (S.marine || []).forEach(r => { const d = Math.abs(r.t - t7); if (d < bd) { bd = d; best = r; } });
+  const fr = (v, d) => v == null ? '—' : v.toFixed(d).replace('.', ',');
+  if (!best || bd > 3 * 3600000 || best.sst == null) return '<div class="wmc"><span class="ic">' + ico('therm') + '</span><span class="bn">—</span><span class="bs">Eau à 7 h : connexion requise</span></div>';
+  return '<div class="wmc"><span class="ic">' + ico('therm') + '</span><span class="bn">' + fr(best.sst, 1) + ' °C</span><span class="bs">Eau de mer à 7 h' + (best.wave != null ? ' · houle ' + fr(best.wave, 1) + ' m' : '') + '</span><span class="bs">valeur mer, pas étang</span></div>';
 }
+function moonHtml(mn) { return '<div class="wmc"><span class="ic">' + ico('moon') + '</span><span class="bn" style="font-size:1.15rem">' + esc(mn.name) + '</span><span class="bs">' + mn.illum + ' % · ' + esc(mn.tide) + '</span></div>'; }
 function tideNote(key, lbl) {
   const tp = S.params.tide, ci = tp.calibInfo;
   return tp.calibrated && ci ? '<p class="muted">Indice calibré sur ' + Math.round((ci.to - ci.from) / 86400000) + ' jours de mesures réelles (écart moyen ' + ci.rms.toFixed(1).replace('.', ',') + ' cm) pour ' + lbl + ' ' + fmtDateFr(key) + '.</p>'
@@ -451,6 +452,23 @@ function tideNote(key, lbl) {
 }
 
 /* ===== Grille visuelle de 6 cases (coup d'œil) ===== */
+
+const SVG = (p, s) => '<svg viewBox="0 0 24 24" width="' + (s || 36) + '" height="' + (s || 36) + '" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+const CLOUD = 'M7 18a4 4 0 0 1-.5-7.97 5.5 5.5 0 0 1 10.6-1.43A4.5 4.5 0 0 1 17.5 18z', CLOUD_UP = 'M7 15a4 4 0 0 1-.5-7.97 5.5 5.5 0 0 1 10.6-1.43A4.5 4.5 0 0 1 17.5 15z';
+const IC = {
+  wind: '<path d="M4 8h9a2.5 2.5 0 1 0-2.3-3.4M3 12h15a2.5 2.5 0 1 1-2.3 3.4M5 16h5a2.5 2.5 0 1 1-2.3 3.4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
+  cloudsun: '<circle cx="8" cy="8" r="2.6"/><path d="M8 2.5v1M2.5 8h1M4.1 4.1l.7.7M11.9 4.1l-.7.7"/><path d="M9 20a3.5 3.5 0 0 1-.3-7 4.8 4.8 0 0 1 9.2 1A3.5 3.5 0 0 1 17.5 20z"/>',
+  cloud: '<path d="' + CLOUD + '"/>', rain: '<path d="' + CLOUD_UP + '"/><path d="M8 18l-1 2.5M12 18l-1 2.5M16 18l-1 2.5"/>', storm: '<path d="' + CLOUD_UP + '"/><path d="M12.5 14.5l-2.5 3h3.5l-2.5 3.5"/>',
+  wave: '<path d="M3 9.5c2.2-2.2 4.3-2.2 6.5 0s4.3 2.2 6.5 0 3.3-1.6 5 0M3 15c2.2-2.2 4.3-2.2 6.5 0s4.3 2.2 6.5 0 3.3-1.6 5 0"/>',
+  pin: '<path d="M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
+  walker: '<circle cx="9" cy="4.5" r="1.8"/><path d="M9 8v5l-2.5 6M9 13l2.5 6M9 9.5l4 2M13 11.5L21 4M21 4v7"/><circle cx="21" cy="12.5" r=".9"/>',
+  kayak: '<circle cx="12" cy="5.5" r="1.8"/><path d="M12 7.5v3.5M2.5 16c5 3 14 3 19 0-5-3-14-3-19 0zM6 9.5l12 5.5"/>',
+  fish: '<path d="M3 12c3.5-5 10-6 14-2.5L21 7v10l-4-2.5C13 18 6.5 17 3 12z"/><circle cx="8.5" cy="11" r=".6"/>',
+  therm: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v6"/>', moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>'
+};
+const ico = (k, s) => SVG(IC[k], s);
 const RAIN_STRONG = new Set([65, 67, 82, 75, 86]), RAIN_ANY = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82]);
 function fishPriority(key, B) {
   const m = +key.split('-')[1], pool = [], good = (B.sim || []).filter(x => x.score >= 0.4 && !x.blank);
@@ -467,24 +485,24 @@ function renderGrid(key, sfx, B, zs) {
   const f0 = v => v == null ? '—' : Math.round(v);
   // 1. vent + pression (7 h)
   let t1; if (m7) { const sf = safety({ wind: m7.wind, gust: m7.gust }), lv = sf.kayak.level, tr = B.sum && B.sum.pressTrend != null ? (B.sum.pressTrend > 2 ? '↗' : B.sum.pressTrend < -2 ? '↘' : '→') : '';
-    t1 = tile(lv === 'red' ? 'r' : lv === 'orange' ? 'a' : 'g', '💨', '<span class="bn"><span class="warr" style="transform:rotate(' + Math.round(((m7.dir || 0) + 180) % 360) + 'deg)">↑</span> ' + f0(m7.wind) + '</span>', 'km/h ' + (m7.dir != null ? cardinal(m7.dir) : '') + ' · raf. ' + f0(m7.gust) + '<br>' + f0(m7.press) + ' hPa ' + tr + ' · 7 h', 'wind'); } else t1 = tile('n', '💨', '<span class="bn">—</span>', '', 'wind');
+    t1 = tile(lv === 'red' ? 'r' : lv === 'orange' ? 'a' : 'g', ico('wind'), '<span class="bn"><span class="warr" style="transform:rotate(' + Math.round(((m7.dir || 0) + 180) % 360) + 'deg)">' + ico('up', 22) + '</span> ' + f0(m7.wind) + '</span>', 'km/h ' + (m7.dir != null ? cardinal(m7.dir) : '') + ' · raf. ' + f0(m7.gust) + '<br>' + f0(m7.press) + ' hPa ' + tr + ' · 7 h', 'wind'); } else t1 = tile('n', ico('wind'), '<span class="bn">—</span>', '', 'wind');
   // 2. température 7 h + ciel (rouge si orage / pluie forte, sinon bleu)
   const storm = win.some(r => STORM.has(r.code)), strong = win.some(r => RAIN_STRONG.has(r.code)), rain = win.some(r => RAIN_ANY.has(r.code)), cl = m7 && m7.cloud != null ? m7.cloud : null;
-  const sky = storm ? ['⛈️', 'Orage', 'r'] : strong ? ['🌧️', 'Pluie forte', 'r'] : rain ? ['🌦️', 'Averses', 'b'] : cl == null ? ['⛅', 'Ciel ?', 'b'] : cl >= 60 ? ['☁️', 'Couvert', 'b'] : cl >= 20 ? ['🌤️', 'Dégagé', 'b'] : ['☀️', 'Ensoleillé', 'b'];
+  const sky = storm ? [ico('storm'), 'Orage', 'r'] : strong ? [ico('rain'), 'Pluie forte', 'r'] : rain ? [ico('rain'), 'Averses', 'b'] : cl == null ? [ico('cloudsun'), 'Ciel ?', 'b'] : cl >= 60 ? [ico('cloud'), 'Couvert', 'b'] : cl >= 20 ? [ico('cloudsun'), 'Dégagé', 'b'] : [ico('sun'), 'Ensoleillé', 'b'];
   const t2 = tile(sky[2], sky[0], '<span class="bn">' + (m7 && m7.temp != null ? Math.round(m7.temp) + ' °C' : '—') + '</span>', sky[1] + ' · 7 h', 'sky');
   // 3. marée (sans code couleur)
-  const ex = (B.tt.extrema || []), fmt = e => fmtTime(e.t), lows = ex.filter(e => e.type === 'low').map(fmt), highs = ex.filter(e => e.type === 'high').map(fmt);
-  const t3 = tile('n', '🌊', '<span class="tl"><span>⬇️ ' + (lows.join(' · ') || '—') + '</span><span>⬆️ ' + (highs.join(' · ') || '—') + '</span></span>', S.params.tide.calibrated ? 'basse · haute' : 'basse · haute (indice)', 'tide');
+  const ser = B.tt.series || [], lo = ser.length ? ser.reduce((a, b) => b.v < a.v ? b : a) : null, hi = ser.length ? ser.reduce((a, b) => b.v > a.v ? b : a) : null;
+  const t3 = tile('n', ico('wave'), '<span class="tl"><span>' + ico('down', 18) + ' ' + (lo ? fmtTime(lo.t) : '—') + '</span><span>' + ico('up', 18) + ' ' + (hi ? fmtTime(hi.t) : '—') + '</span></span>', S.params.tide.calibrated ? 'basse · haute' : 'basse · haute (indice)', 'tide');
   // 4. zones : top 3 (noms exacts), hors zones interdites
   const sf = B.saf; let t4;
   const top = S.zones.filter(z => zs && zs.stars[z.id]).filter(z => { const rule = ({ violet: 'ponton', turquoise: 'vidourle', 'bleu-mer': 'espiguette' })[z.id] || 'kayak'; return !(sf && sf[rule] && sf[rule].level === 'red'); }).sort((a, b) => zs.stars[b.id] - zs.stars[a.id]).slice(0, 3);
-  if (top.length) t4 = tile(zs.stars[top[0].id] >= 4 ? 'g' : 'a', '📍', '<span class="zl">' + top.map((z, i) => '<span><i style="background:' + esc(z.color) + '"></i>' + (i + 1) + '. ' + esc(z.name) + ' <small>' + '★'.repeat(zs.stars[z.id]) + '</small></span>').join('') + '</span>', '', 'zones');
-  else if (zs && S.zones.some(z => zs.stars[z.id])) t4 = tile('r', '🚫', '<span class="bn" style="font-size:16px">Zones déconseillées</span>', 'orage ou rafales', 'zones');
-  else t4 = tile('n', '📍', '<span class="bn" style="font-size:16px">Pas assez de prises</span>', 'dans les zones', 'zones');
+  if (top.length) t4 = tile(zs.stars[top[0].id] >= 4 ? 'g' : 'a', ico('pin'), '<span class="zl">' + top.map((z, i) => '<span><i style="background:' + esc(z.color) + '"></i>' + (i + 1) + '. ' + esc(z.name) + ' <small>' + '★'.repeat(zs.stars[z.id]) + '</small></span>').join('') + '</span>', '', 'zones');
+  else if (zs && S.zones.some(z => zs.stars[z.id])) t4 = tile('r', ico('ban'), '<span class="bn" style="font-size:16px">Zones déconseillées</span>', 'orage ou rafales', 'zones');
+  else t4 = tile('n', ico('pin'), '<span class="bn" style="font-size:16px">Pas assez de prises</span>', 'dans les zones', 'zones');
   // 5. type de pêche
-  let t5; if (sf) { const lv = sf.kayak.level; t5 = lv === 'red' ? tile('a', '🚶‍♂️🎣', '<span class="bn" style="font-size:18px">À pied</span>', 'embarcation interdite', 'fiche') : tile(lv === 'orange' ? 'a' : 'g', '🛶', '<span class="bn" style="font-size:18px">En embarcation</span>', lv === 'orange' ? 'prudence' : 'ou à pied', 'fiche'); } else t5 = tile('n', '🎣', '<span class="bn">—</span>', '', 'fiche');
+  let t5; if (sf) { const lv = sf.kayak.level; t5 = lv === 'red' ? tile('a', ico('walker'), '<span class="bn" style="font-size:18px">À pied</span>', 'embarcation interdite', 'fiche') : tile(lv === 'orange' ? 'a' : 'g', ico('kayak'), '<span class="bn" style="font-size:18px">En embarcation</span>', lv === 'orange' ? 'prudence' : 'ou à pied', 'fiche'); } else t5 = tile('n', ico('walker'), '<span class="bn">—</span>', '', 'fiche');
   // 6. poisson visé
-  const fp = fishPriority(key, B), em = s => s === 'Loup' ? '🐟' : '🐠', t6 = tile('g', em(fp.first), '<span class="bn">' + fp.first + '</span>', fp.second ? '<span class="second">' + em(fp.second) + ' ' + fp.second + '</span>' : '', 'sim', '');
+  const fp = fishPriority(key, B), t6 = tile('g', ico('fish'), '<span class="bn">' + fp.first + '</span>', fp.second ? '<span class="second">' + ico('fish', 16) + ' ' + fp.second + '</span>' : '', 'sim', '');
   box.innerHTML = t1 + t2 + t3 + t4 + t5 + t6;
 }
 function renderDay(key, sfx, lbl, today) {
@@ -492,10 +510,10 @@ function renderDay(key, sfx, lbl, today) {
   q('tideChart').className = ''; q('tideChart').innerHTML = tideSvg(B.tt) + tideNote(key, lbl);
   const k = B.tt.keys, f = t => t ? fmtTime(t) : '—';
   q('tideTimes').innerHTML = k ? '<li>Début montée : <b>' + f(k.debutMontee) + '</b></li><li>Fin montée : <b>' + f(k.finMontee) + '</b></li><li>Début baisse : <b>' + f(k.debutBaisse) + '</b></li><li>Marée basse : <b>' + f(k.basse) + '</b></li>' + (today ? '<li>Courant du Grau maintenant : <b>' + esc(B.cur.sens) + ', ' + B.cur.force + '</b></li>' : '') : '<li>Pas assez de variation estimée ce jour.</li>';
-  const mn = B.moon; q('moonBox').className = ''; q('moonBox').innerHTML = '<b>' + mn.name + '</b> — ' + mn.illum + ' % illuminée, âge ' + mn.age + ' j<br><span class="muted">Impact : ' + mn.tide + '</span>';
+  const mn = B.moon; q('moonBox').className = ''; q('moonBox').innerHTML = moonHtml(mn);
   q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.map(p => '<li>' + (p.major ? '⭐ ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">Lever ' + fmtTime(B.pk.sun.sunrise) + ' · coucher ' + fmtTime(B.pk.sun.sunset) + '. ⭐ = aube/crépuscule + changement de courant.</p>';
   const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B.sim, lbl);
-  if (q('seasonBox')) { q('seasonBox').className = ''; q('seasonBox').innerHTML = seasonHtml(key); } if (q('waterBox')) { q('waterBox').className = ''; q('waterBox').innerHTML = waterHtml(key); }
+  if (q('waterBox')) { q('waterBox').className = ''; q('waterBox').innerHTML = waterHtml(key); }
   renderGrid(key, sfx, B, window.CP && CP.zoneScores ? CP.zoneScores(key) : null);
   B.from = from; return B;
 }
@@ -503,6 +521,7 @@ const fmtLong = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'lo
 const longDate = key => fmtLong.format(new Date(key + 'T12:00:00Z'));
 function renderBriefing() {
   if (!$('#tideChart')) return; const key = tomorrowKey(), k0 = dateKey(Date.now()), B = renderDay(key, '', 'demain', false), B0 = renderDay(k0, 'T', "aujourd'hui", true);
+  { const sb = $('#seasonBoxO'); if (sb) { sb.className = ''; sb.innerHTML = seasonHtml(k0); $('#seasonDate').textContent = 'Informations pour ' + longDate(k0) + '. Sans effet sur les calculs.'; } }
   const srcTxt = '<br><small>Météo : ' + esc(S.forecastSrc || 'modèle Open-Meteo') + '</small>'; $('#banTomorrow').innerHTML = '📅 PRÉVISIONS DE DEMAIN : ' + longDate(key) + srcTxt; $('#banToday').innerHTML = "☀️ CONDITIONS D'AUJOURD'HUI : " + longDate(k0) + ' (mis à jour ' + fmtTime(Date.now()) + ')' + srcTxt;
   const tb = $('#todayBody'); tb.className = '';
   tb.innerHTML = B0.hasMeteo ? ficheHtml({ key: k0, title: "Conditions d'aujourd'hui, " + longDate(k0), range: 'de ' + B0.from + 'h à 21h', sum: B0.sum, saf: B0.saf, keys: B0.tt.keys, moon: B0.moon, strata: B0.strata }) : '<p class="muted">Pas de météo en mémoire. Connectez-vous une fois pour récupérer les prévisions.</p>';

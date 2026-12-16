@@ -164,3 +164,13 @@ details.sim summary::-webkit-details-marker{display:none}
 .tl{display:flex;flex-direction:column;gap:4px;font-size:1.15rem;font-weight:700}
 .zl{display:flex;flex-direction:column;gap:3px;text-align:left;font-size:.82rem;font-weight:600;line-height:1.25;width:100%}.zl small{color:#b45309;font-size:.8rem}.zl i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .bt .second{font-size:.95rem;font-weight:500;color:var(--text);opacity:.85}
+
+.wm{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.wm>div{padding:4px 8px;text-align:center}.wm>div+div{border-left:1px solid var(--line)}
+.wmc{display:flex;flex-direction:column;align-items:center;gap:3px}.wmc .ic{font-size:30px;line-height:1}.wmc .bn{font-size:1.5rem;font-weight:700;line-height:1.1}.wmc .bs{font-size:.78rem;color:var(--muted);line-height:1.3}
+
+.bt .ic svg,.wmc .ic svg{display:block}.bt .ic,.wmc .ic{color:var(--muted)}
+.bt.g .ic{color:#15803d}.bt.a .ic{color:#b45309}.bt.r .ic{color:#dc2626}.bt.b .ic{color:var(--accent)}.bt.n .ic{color:var(--text)}
+:root[data-theme="night"] .bt.g .ic{color:#4ade80}:root[data-theme="night"] .bt.a .ic{color:#fbbf24}:root[data-theme="night"] .bt.r .ic{color:#f87171}
+.warr svg{display:block}.warr{display:inline-flex;vertical-align:-3px}
+.tl svg{vertical-align:-3px}.second svg{vertical-align:-3px}
