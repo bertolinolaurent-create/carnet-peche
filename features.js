@@ -41,7 +41,7 @@ const STRATA_KW = { surface: ['stickbait', 'stick bait', 'popper', 'sammy', 'ast
 const SPECIES_RE = [['Loup', /(^|[^a-z])(loups?|bars?)($|[^a-z])/], ['Daurade', /(^|[^a-z])(daurades?|dorades?|dodos?)($|[^a-z])/], ['Seiche', /(^|[^a-z])seiches?($|[^a-z])/]];
 
 function parseCatch(text, zones) {
-  const t = prep(text), r = { species: null, size: null, weight: null, zoneId: '', zoneName: '', strata: '', water: null, wpt: '', heard: t };
+  const t = prep(text), r = { species: null, size: null, weight: null, zoneId: '', zoneName: '', strata: '', bait: [], water: null, wpt: '', heard: t };
   let best = Infinity; SPECIES_RE.forEach(([n, re]) => { const m = re.exec(t); if (m && m.index < best) { best = m.index; r.species = n; } });
   let m = /(\d+(?:\.\d+)?)\s*(?:cm|centimetres?)(?![a-z])/.exec(t) || /\btaille\s*(?:de\s*)?(\d+(?:\.\d+)?)/.exec(t); if (m) r.size = parseFloat(m[1]);
   m = /\b(?:point|waypoint|wpt|marque|mark)\s*(?:numero\s*|n\s*)?(\d{1,4})\b/.exec(t); if (m) r.wpt = m[1].padStart(3, '0');
@@ -53,6 +53,7 @@ function parseCatch(text, zones) {
     const re = /(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)/g; let x; while ((x = re.exec(t))) { const before = t.slice(0, x.index).split(' ').pop(); const v = parseFloat(x[1]); if (v >= 10 && v <= 90 && !/^(point|eau|poids|wpt|waypoint|numero|marque|mark|n)$/.test(before) && !new RegExp('^\\s*(degres|kg|kilos?|g)\\b').test(t.slice(x.index + x[0].length))) { r.size = v; break; } }
   }
   if (r.species === 'Loup') { let bi = Infinity; Object.keys(STRATA_KW).forEach(k => STRATA_KW[k].forEach(w => { const re = new RegExp('(^|[^a-z0-9])' + escRe(w) + '($|[^a-z0-9])').exec(t); if (re && re.index < bi) { bi = re.index; r.strata = k; } })); }
+  if (r.species === 'Daurade') { if (/(^|[^a-z])crabes?($|[^a-z])/.test(t)) r.bait.push('crabe'); if (/(^|[^a-z])(vers?|arenicoles?|nereis)($|[^a-z])/.test(t)) r.bait.push('vers'); }
   let bl = 0; (zones || []).forEach(z => (z.kw || []).concat([z.name]).forEach(k => { const kk = prep(k); if (kk && kk.length > bl && hasWord(t, kk)) { bl = kk.length; r.zoneId = z.id; r.zoneName = z.name; } }));
   return r;
 }
@@ -177,8 +178,8 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigat
 function fillForm(r) {
   const set = (id, v) => { const e = $('#' + id); if (e && v != null && v !== '') { e.value = v; e.classList.add('filled'); setTimeout(() => e.classList.remove('filled'), 2500); } };
   if (r.species) { set('fSpecies', r.species); $('#fSpecies').dispatchEvent(new Event('change')); }
-  set('fSize', r.size); set('fWeight', r.weight); set('fWater', r.water); set('fWpt', r.wpt); if (r.zoneId) set('fZone', r.zoneId); if (r.strata) set('fStrata', r.strata);
-  const chips = [r.species, r.size != null ? r.size + ' cm' : null, r.weight ? r.weight + ' kg' : null, r.zoneName, r.strata ? { surface: 'surface', artist: 'artist / poisson nageur', souple: 'souple' }[r.strata] : null, r.wpt ? 'point ' + r.wpt : null, r.water != null ? 'eau ' + r.water + ' °C' : null].filter(Boolean);
+  set('fSize', r.size); set('fWeight', r.weight); set('fWater', r.water); set('fWpt', r.wpt); if (r.zoneId) set('fZone', r.zoneId); if (r.strata) set('fStrata', r.strata); if (r.species === 'Daurade') document.querySelectorAll('.fBait').forEach(x => { x.checked = (r.bait || []).includes(x.value); });
+  const chips = [r.species, r.size != null ? r.size + ' cm' : null, r.weight ? r.weight + ' kg' : null, r.zoneName, r.strata ? { surface: 'surface', artist: 'artist / poisson nageur', souple: 'souple' }[r.strata] : null, r.bait && r.bait.length ? 'appât ' + r.bait.join(' + ') : null, r.wpt ? 'point ' + r.wpt : null, r.water != null ? 'eau ' + r.water + ' °C' : null].filter(Boolean);
   const miss = []; if (!r.species) miss.push('espèce'); if (r.size == null) miss.push('taille'); if (!r.zoneId) miss.push('zone (le GPS sera utilisé)');
   $('#voiceResult').innerHTML = chips.length ? '<b>Compris :</b> ' + chips.map(esc).join(' · ') + (miss.length ? '<br><span style="color:var(--danger)">Manque : ' + miss.join(', ') + '</span>' : '') + '<br>Vérifiez les champs puis appuyez sur « Enregistrer la prise ».' : 'Rien de reconnu. Exemple : « Loup 48 cm, cassure, surface, stickbait, point 14, eau 17 degrés ».';
 }
@@ -429,7 +430,7 @@ function setupImport() {
    ===================================================================== */
 function catchRows() {
   const st = S(), zn = id => { const z = st.zones.find(x => x.id === id); return z ? z.name : ''; };
-  return st.catches.slice().sort((a, b) => a.ts - b.ts).map(c => ({ 'Date': c.date, 'Heure': c.hhmm || '', 'Espèce': c.species, 'Taille (cm)': c.size, 'Poids (kg)': c.weight != null ? c.weight : '', 'Poids estimé': c.weightEst ? 'oui' : '', 'Zone': zn(c.zone), 'Leurre (strate)': c.strata || '', 'Eau (°C)': c.water != null ? c.water : '', 'Point GPS': c.wpt || '', 'Courant': c.current || '', 'Vent (km/h)': c.meteo ? Math.round(c.meteo.wind) : '', 'Rafales (km/h)': c.meteo ? Math.round(c.meteo.gust) : '', 'Direction (°)': c.meteo ? Math.round(c.meteo.dir) : '', 'Pression (hPa)': c.meteo ? Math.round(c.meteo.press) : '', 'Âge lune (j)': c.moonAge != null ? c.moonAge : '', 'Latitude': c.lat != null ? c.lat : '', 'Longitude': c.lon != null ? c.lon : '', 'Notes': c.notes || '' }));
+  return st.catches.slice().sort((a, b) => a.ts - b.ts).map(c => ({ 'Date': c.date, 'Heure': c.hhmm || '', 'Espèce': c.species, 'Taille (cm)': c.size, 'Poids (kg)': c.weight != null ? c.weight : '', 'Poids estimé': c.weightEst ? 'oui' : '', 'Zone': zn(c.zone), 'Leurre (strate)': c.strata || '', 'Appât (daurade)': c.bait && c.bait.length ? c.bait.join(' + ') : '', 'Eau (°C)': c.water != null ? c.water : '', 'Point GPS': c.wpt || '', 'Courant': c.current || '', 'Vent (km/h)': c.meteo ? Math.round(c.meteo.wind) : '', 'Rafales (km/h)': c.meteo ? Math.round(c.meteo.gust) : '', 'Direction (°)': c.meteo ? Math.round(c.meteo.dir) : '', 'Pression (hPa)': c.meteo ? Math.round(c.meteo.press) : '', 'Âge lune (j)': c.moonAge != null ? c.moonAge : '', 'Latitude': c.lat != null ? c.lat : '', 'Longitude': c.lon != null ? c.lon : '', 'Notes': c.notes || '' }));
 }
 async function buildXlsx() {
   await loadScript('xlsx.full.min.js'); const st = S(), wb = XLSX.utils.book_new();

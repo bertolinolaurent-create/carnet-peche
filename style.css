@@ -186,3 +186,17 @@ details.sim summary::-webkit-details-marker{display:none}
 .tabbar button span svg{display:block}
 .subtabs button svg{vertical-align:-4px}
 .subtabs[data-group=carnet]{gap:6px}.subtabs[data-group=carnet] button{padding-left:10px;padding-right:10px;font-size:.88rem;white-space:nowrap}.subtabs[data-group=carnet] button svg{width:16px;height:16px;margin-right:4px!important}
+
+/* Appâts daurade */
+.baitbox{display:flex;flex-direction:column;gap:6px}
+.baitbox[hidden]{display:none}
+.bb-t{font-weight:600}
+.bb-row{display:flex;gap:10px}
+.bb-c{flex:1;display:block;margin:0}
+.bb-c input{position:absolute;opacity:0;width:0;height:0}
+.bb-c span{display:block;text-align:center;padding:12px 6px;border:1.5px solid var(--line,#94a3b8);border-radius:12px;font-weight:700;cursor:pointer}
+.bb-c input:checked+span{background:#0e7490;color:#fff;border-color:#0e7490}
+.bb-c input:focus-visible+span{outline:2px solid #06b6d4;outline-offset:2px}
+.baitline{margin:4px 0;font-size:.95rem}
+.baitsec{margin-top:12px}
+.grid2 > [hidden],#lblStrata[hidden],#lblBait[hidden]{display:none!important}

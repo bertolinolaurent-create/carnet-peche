@@ -620,7 +620,7 @@ async function endSession() {
 /* ---- Prises ---- */
 function readForm() {
   const v = id => $('#' + id).value, num = id => { const x = parseFloat(String(v(id)).replace(',', '.')); return isFinite(x) ? x : null; };
-  return { species: v('fSpecies'), size: num('fSize'), weight: num('fWeight'), zoneId: v('fZone'), strata: v('fSpecies') === 'Loup' ? v('fStrata') : '', water: num('fWater') != null ? num('fWater') : curWater(Date.now()), wpt: v('fWpt').trim(), current: v('fCurrent'), notes: v('fNotes').trim() };
+  return { species: v('fSpecies'), size: num('fSize'), weight: num('fWeight'), zoneId: v('fZone'), strata: v('fSpecies') === 'Loup' ? v('fStrata') : '', bait: v('fSpecies') === 'Daurade' ? [...document.querySelectorAll('.fBait:checked')].map(x => x.value) : [], water: num('fWater') != null ? num('fWater') : curWater(Date.now()), wpt: v('fWpt').trim(), current: v('fCurrent'), notes: v('fNotes').trim() };
 }
 async function addCatch(f, opts) {
   opts = opts || {}; const now = opts.ts || Date.now(), date = opts.date || dateKey(now), hhmm = opts.hhmm || (pad(parisParts(now).h) + ':' + pad(parisParts(now).mi));
@@ -628,7 +628,7 @@ async function addCatch(f, opts) {
   if (!zone && opts.gps !== false) { const pos = await getPosition(); if (pos) { lat = pos.lat; lon = pos.lon; const r = assignZone(pos, S.zones); if (r) { zone = r.zone.id; zoneNote = r.confirm ? 'à confirmer (' + r.dist + ' m)' : ''; } } }
   const wp = weightParams(); let weight = f.weight, weightEst = false;
   if (!(weight > 0)) { const e = estWeightKg(f.species, f.size, wp); if (e != null) { weight = +e.toFixed(3); weightEst = true; } else weight = null; }
-  const meteo = meteoAt(S.forecast, ts), sea = seaAt(S.marine, ts), rec = { sea, ts, date, hhmm, species: f.species, size: f.size, weight, weightEst, zone, zoneNote, strata: f.strata || '', water: f.water, wpt: f.wpt || '', current: f.current || '', notes: f.notes || '',
+  const meteo = meteoAt(S.forecast, ts), sea = seaAt(S.marine, ts), rec = { sea, ts, date, hhmm, species: f.species, size: f.size, weight, weightEst, zone, zoneNote, strata: f.strata || '', bait: f.bait || [], water: f.water, wpt: f.wpt || '', current: f.current || '', notes: f.notes || '',
     sessionId: S.active ? S.active.id : null, meteo: meteo || null, moonAge: moonInfo(ts).age, lat, lon, photoId: (root.CP && root.CP.takePhoto) ? root.CP.takePhoto() : null };
   rec.id = await db.put('prises', rec); S.catches.unshift(rec); S.catches.sort((a, b) => b.ts - a.ts); S.cal = calibrateWeights(S.catches);
   const n = (await db.cfgGet('unsaved', 0)) + 1; await db.cfgSet('unsaved', n); if (n >= 5) toast('💾 ' + n + ' prises non sauvegardées : Outils › Réglages › Sauvegarde');
@@ -636,7 +636,7 @@ async function addCatch(f, opts) {
 }
 async function saveCatch() {
   const f = readForm(); if (!(f.size > 0)) { toast('Indiquez la taille (cm).'); return; }
-  const rec = await addCatch(f); ['fSize', 'fWeight', 'fWpt', 'fNotes', 'fWater'].forEach(i => $('#' + i).value = ''); $('#fCurrent').value = '';
+  const rec = await addCatch(f); ['fSize', 'fWeight', 'fWpt', 'fNotes', 'fWater'].forEach(i => $('#' + i).value = ''); $('#fCurrent').value = ''; document.querySelectorAll('.fBait').forEach(x => x.checked = false);
   const cat = category(rec.species, rec.size, S.params); toast(rec.species + ' ' + rec.size + ' cm · ' + cat + (rec.zoneNote ? ' · zone ' + rec.zoneNote : '')); renderAll();
 }
 function renderJournal() {
@@ -648,7 +648,7 @@ function renderJournal() {
   if (!list.length) { box.className = 'placeholder'; box.textContent = 'Aucune prise enregistrée cette saison.'; return; }
   box.className = ''; const zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
   box.innerHTML = list.map(c => '<div class="item"><b>' + esc(c.species) + ' ' + c.size + ' cm</b> · ' + esc(category(c.species, c.size, S.params)) + (c.weight ? ' · ' + (c.weightEst ? '≈ ' : '') + c.weight.toFixed(2).replace('.', ',') + ' kg' : '') +
-    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(STRATA_LBL[c.strata] || c.strata) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">' + ico('x', 16) + '</button><button class="btn ghost small" data-photo="' + c.id + '" aria-label="Photo">' + ico(c.photoId ? 'image' : 'camera', 18) + '</button></div>').join('');
+    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(STRATA_LBL[c.strata] || c.strata) : '') + (c.bait && c.bait.length ? ' · ' + esc(c.bait.join(' + ')) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">' + ico('x', 16) + '</button><button class="btn ghost small" data-photo="' + c.id + '" aria-label="Photo">' + ico(c.photoId ? 'image' : 'camera', 18) + '</button></div>').join('');
 }
 const STRATA_LBL = { surface: 'Surface', artist: 'Artist / poisson nageur', souple: 'Souple' };
 function aggregate(year) {
@@ -671,10 +671,31 @@ function renderRecords() {
   if (sy) { const yrs = new Set([cy]); S.catches.forEach(c => yrs.add(c.date.slice(0, 4))); const arr = [...yrs].sort(); const want = cur || cy; sy.innerHTML = arr.map(v => '<option' + (v === want ? ' selected' : '') + '>' + v + '</option>').join('') + '<option' + (want === 'Total' ? ' selected' : '') + '>Total</option>'; }
   const SA = aggregate(sy ? sy.value : 'Total').strata, tot = SA.surface + SA.artist + SA.souple, sb = $('#strataBox'); sb.className = '';
   sb.innerHTML = [['surface', 'Surface (stickbait, popper…)'], ['artist', 'Artist / poisson nageur'], ['souple', 'Souple (fond)']].map(([k, l]) => { const p = tot ? Math.round(SA[k] * 100 / tot) : 0; return '<div class="stratarow"><div class="sr-top"><span>' + l + '</span><b>' + SA[k] + '</b></div><div class="sr-bar"><i style="width:' + p + '%"></i></div></div>'; }).join('') + (tot ? '' : '<p class="muted">Aucune prise de loup avec technique renseignée pour cette période. Cette information n\'était pas notée avant : elle sera utile à partir de la prochaine saison.</p>');
+  renderBaitStats();
   const seen = new Set(), recs = S.catches.filter(c => c.species === 'Loup' || c.species === 'Daurade').map(c => ({ species: c.species, size: c.size }))
     .concat(RECORDS_SEED.map(r => ({ species: r.species, size: r.size })));
   const best = sp => recs.filter(r => r.species === sp).reduce((m, r) => Math.max(m, r.size || 0), 0);
   const rb = $('#recordsBox'); rb.className = ''; rb.innerHTML = '<div class="bigrow">' + [['Loup', ico('fish', 22)], ['Daurade', ico('fish', 22)]].map(([sp, ic]) => '<div class="bigstat"><div class="bs-sp">' + ic + ' ' + sp + '</div><div class="bs-n">' + best(sp) + '<small> cm</small></div><div class="bs-l">plus gros enregistré</div></div>').join('') + '</div>';
+}
+function renderBaitStats() {
+  const box = $('#baitBox'); if (!box) return; box.className = '';
+  const dau = S.catches.filter(c => c.species === 'Daurade'), withB = dau.filter(c => c.bait && c.bait.length), noB = dau.length - withB.length;
+  if (!withB.length) { box.className = 'placeholder'; box.innerHTML = 'Aucune daurade avec appât noté pour l\'instant. Cochez « Crabe » ou « Vers » à l\'enregistrement d\'une daurade : les statistiques apparaîtront ici.' + (noB ? '<br><small>' + noB + ' daurade' + (noB > 1 ? 's' : '') + ' ancienne' + (noB > 1 ? 's' : '') + ' sans appât noté.</small>' : ''); return; }
+  const zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : 'zone inconnue'; };
+  const slot = c => { const h = parseInt(String(c.hhmm || '').slice(0, 2), 10); if (isNaN(h)) return null; return h < 10 ? 'matin (avant 10 h)' : h < 17 ? 'journée (10 h à 17 h)' : 'soir (après 17 h)'; };
+  const windC = c => { const w = c.meteo && c.meteo.wind; return w == null ? null : w < 10 ? 'vent faible (< 10 km/h)' : w < 20 ? 'vent modéré (10 à 20 km/h)' : 'vent fort (≥ 20 km/h)'; };
+  const skyC = c => { const m = c.meteo; if (!m) return null; if (m.code != null && m.code >= 51) return 'pluie'; if (m.cloud != null) return m.cloud >= 60 ? 'ciel couvert' : 'ciel dégagé'; return null; };
+  const top = (list, fn, n) => { const o = {}; list.forEach(c => { const k = fn(c); if (k) o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => esc(k) + ' ×' + v).join(', '); };
+  const tot = withB.length, NAMES = { crabe: 'Crabe', vers: 'Vers' };
+  let h = '';
+  ['crabe', 'vers'].forEach(b => {
+    const l = withB.filter(c => c.bait.includes(b)), p = Math.round(l.length * 100 / tot);
+    h += '<div class="stratarow"><div class="sr-top"><span>' + NAMES[b] + '</span><b>' + l.length + '</b></div><div class="sr-bar"><i style="width:' + p + '%"></i></div></div>';
+    if (l.length) { const z = top(l, c => c.zone ? zn(c.zone) : null, 3), t = top(l, slot, 3), w = top(l, windC, 3), s = top(l, skyC, 3);
+      h += '<div class="baitsec">' + (z ? '<p class="baitline"><b>Où :</b> ' + z + '</p>' : '') + (t ? '<p class="baitline"><b>Quand :</b> ' + t + '</p>' : '') + (w || s ? '<p class="baitline"><b>Temps :</b> ' + [w, s].filter(Boolean).join(' · ') + '</p>' : '') + '</div>'; }
+  });
+  h += '<p class="muted">' + tot + ' daurade' + (tot > 1 ? 's' : '') + ' avec appât noté' + (noB ? ' · ' + noB + ' ancienne' + (noB > 1 ? 's' : '') + ' sans appât' : '') + '. Une daurade prise avec crabe et vers est comptée dans les deux. Avec peu de prises, ces chiffres restent indicatifs.</p>';
+  box.innerHTML = h;
 }
 function renderAll() { fillZones(); renderSession(); renderJournal(); renderRecords(); renderBriefing(); (root.CP && root.CP.onRender || []).forEach(f => { try { f(); } catch (e) { showErr('affichage : ' + e.message); } }); }
 

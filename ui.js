@@ -71,7 +71,8 @@
 
   // Strate du leurre : visible uniquement pour le loup
   const sp = $('#fSpecies'), strata = $('#lblStrata');
-  const syncStrata = () => { strata.hidden = sp.value !== 'Loup'; };
+  const bait = $('#lblBait');
+  const syncStrata = () => { strata.hidden = sp.value !== 'Loup'; if (bait) bait.hidden = sp.value !== 'Daurade'; };
   sp.addEventListener('change', syncStrata); syncStrata();
 
   // Lien direct depuis l'alerte .ics : ?briefing=demain
