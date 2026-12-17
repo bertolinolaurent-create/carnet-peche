@@ -190,11 +190,11 @@ function setupVoice() {
   $('#voiceText').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); analyse(); } });
   btn.addEventListener('click', () => {
     if (!SR || navigator.onLine === false) { $('#voiceText').focus(); toast(SR ? 'Hors-ligne : utilisez le micro du clavier, puis « Analyser ».' : 'Micro intégré indisponible : utilisez le micro du clavier, puis « Analyser ».'); return; }
-    const rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = false; rec.maxAlternatives = 1; btn.textContent = '🎤 Je vous écoute…';
+    const rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = false; rec.maxAlternatives = 1; btn.innerHTML = CP.ico('mic', 18) + ' Je vous écoute…';
     rec.onresult = e => { $('#voiceText').value = e.results[0][0].transcript; analyse(); };
     rec.onerror = e => toast('Micro : ' + (e.error === 'not-allowed' ? 'autorisation refusée' : e.error) + '. Vous pouvez dicter au clavier.');
-    rec.onend = () => { btn.textContent = '🎤 Dictée vocale'; };
-    try { rec.start(); } catch (e) { btn.textContent = '🎤 Dictée vocale'; }
+    rec.onend = () => { btn.innerHTML = CP.ico('mic', 18) + ' Dictée vocale'; };
+    try { rec.start(); } catch (e) { btn.innerHTML = CP.ico('mic', 18) + ' Dictée vocale'; }
   });
 }
 
@@ -258,21 +258,21 @@ function setupPhotos() {
    5. ZONES, NOTES PRÉDICTIVES ET CARTE
    ===================================================================== */
 const SAFETY_RULE = { violet: 'ponton', turquoise: 'vidourle', 'bleu-mer': 'espiguette' };
-const LV = { green: '🟢', orange: '🟠', red: '🔴' };
+const LV = { green: '<i class="cd ok"></i>', orange: '<i class="cd pr"></i>', red: '<i class="cd df"></i>' };
 function zoneScores(key) {
   const st = S(), sim = CP.similar(15, key), good = sim.list.filter(x => x.score >= 0.4); let src, basis;
   if (sim.hasMeteo && good.length >= 3) { src = good.flatMap(x => x.catches.map(c => [c, x.score])); basis = good.length + ' journées aux conditions proches'; } else { src = st.catches.map(c => [c, 1]); basis = 'tout votre historique (pas assez de météo comparable)'; }
-  const v = {}; src.forEach(([c, w]) => { if (!c.zone) return; const m = CP.core.isMaille(c, st.params), big = (c.species === 'Loup' && c.size >= 45) || (c.species === 'Daurade' && c.size >= 30); v[c.zone] = (v[c.zone] || 0) + w * (m ? 1 : 0.3) * (big ? 1.5 : 1); });
-  const mx = Math.max(0, ...Object.values(v)), stars = {}; Object.keys(v).forEach(z => { stars[z] = Math.max(1, Math.ceil(5 * v[z] / mx)); }); return { stars, basis };
+  const v = {}, dd = {}; src.forEach(([c, w]) => { if (!c.zone) return; (dd[c.zone] = dd[c.zone] || new Set()).add(c.date); const m = CP.core.isMaille(c, st.params), big = (c.species === 'Loup' && c.size >= 45) || (c.species === 'Daurade' && c.size >= 30); v[c.zone] = (v[c.zone] || 0) + w * (m ? 1 : 0.3) * (big ? 1.5 : 1); });
+  const mx = Math.max(0, ...Object.values(v)), stars = {}; Object.keys(v).forEach(z => { stars[z] = Math.max(1, Math.ceil(5 * v[z] / mx)); }); const days = {}; Object.keys(dd).forEach(z => { days[z] = dd[z].size; }); return { stars, basis, days };
 }
 function renderZones() {
   const ul = $('#zoneList'); if (!ul || !CP.state) return; const st = S(); let note = $('#zoneNote'); if (!note) { note = document.createElement('p'); note.id = 'zoneNote'; note.className = 'muted'; ul.parentNode.insertBefore(note, ul); }
   const sc = zoneScores(); let saf = null; try { const B = CP.buildBriefing(CP.targetDay()); saf = B && B.saf; } catch (e) {}
-  const tk = CP.targetDay(), isToday = tk === new Date().toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' }); note.textContent = 'Pastilles de sécurité et notes calculées pour ' + (isToday ? "AUJOURD'HUI" : 'DEMAIN') + ' (' + tk.split('-').reverse().join('/') + '). Note de 1 à 5 ★ d\'après ' + sc.basis + '. « — » = pas encore de prise dans cette zone.';
+  const tk = CP.targetDay(), isToday = tk === new Date().toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' }); note.textContent = 'Pastilles de sécurité et notes calculées pour ' + (isToday ? "AUJOURD'HUI" : 'DEMAIN') + ' (' + tk.split('-').reverse().join('/') + '). Note de 1 à 5 étoiles d\'après ' + sc.basis + ' ; elle est relative (la meilleure zone a toujours 5 étoiles) et le nombre de journées derrière chaque note est indiqué (moins de 5 journées : peu fiable). « — » = pas encore de prise dans cette zone.';
   ul.innerHTML = st.zones.map(z => {
     const stars = sc.stars[z.id], rule = SAFETY_RULE[z.id] || 'kayak', lv = saf && saf[rule] ? LV[saf[rule].level] + ' ' : '';
-    return '<li data-z="' + esc(z.id) + '"><i style="background:' + esc(z.color) + '"></i><div class="zinfo"><b>' + esc(z.name) + '</b>' + (z.provisional ? ' <small class="muted">(à positionner)</small>' : '') + '<div class="zmeta">' + lv + (stars ? '<span class="zstars">' + '★'.repeat(stars) + '☆'.repeat(5 - stars) + '</span>' : '<span class="muted">—</span>') + '</div></div>' +
-      '<div class="zbtns"><button class="btn ghost small" data-act="go" aria-label="Voir sur la carte">🔎</button><button class="btn ghost small" data-act="draw" aria-label="Tracer la zone">✎</button><button class="btn ghost small" data-act="center" aria-label="Placer le centre">📍</button><button class="btn ghost small" data-act="kw" aria-label="Mots-clés vocaux">🏷️</button></div></li>' +
+    return '<li data-z="' + esc(z.id) + '"><i style="background:' + esc(z.color) + '"></i><div class="zinfo"><b>' + esc(z.name) + '</b>' + (z.provisional ? ' <small class="muted">(à positionner)</small>' : '') + '<div class="zmeta">' + lv + (stars ? '<span class="zstars">' + CP.starsHtml(stars, 5, 14) + ' <small class="' + ((sc.days[z.id] || 0) < 5 ? 'zfew' : 'muted') + '">' + (sc.days[z.id] || 0) + ' j' + ((sc.days[z.id] || 0) < 5 ? ' : peu fiable' : '') + '</small></span>' : '<span class="muted">—</span>') + '</div></div>' +
+      '<div class="zbtns"><button class="btn ghost small" data-act="go" aria-label="Voir sur la carte">' + CP.ico('search', 20) + '</button><button class="btn ghost small" data-act="draw" aria-label="Tracer la zone">' + CP.ico('edit', 20) + '</button><button class="btn ghost small" data-act="center" aria-label="Placer le centre">' + CP.ico('pin', 20) + '</button><button class="btn ghost small" data-act="kw" aria-label="Mots-clés vocaux">' + CP.ico('tag', 20) + '</button></div></li>' +
       '<li class="zkw" data-kwfor="' + esc(z.id) + '" hidden><label>Mots-clés vocaux (séparés par des virgules)<input class="field" value="' + esc((z.kw || []).join(', ')) + '"></label>' + (/^z\d+$/.test(z.id) ? '<button class="btn danger small" data-act="delzone">Supprimer cette zone</button>' : '') + '</li>';
   }).join('');
 }
@@ -339,7 +339,7 @@ async function buildHeatBar() {
     '<label class="heatopt"><input type="checkbox" id="heatCnt"> Chiffres par zone</label><label class="heatopt" id="heatPtsL"><input type="checkbox" id="heatPts"> Points</label>' +
     '<label class="heatopt heatspr" id="heatSprL">Étalement <input type="range" id="heatSpr" min="100" max="600" step="50" value="' + HM.spread + '"></label>' +
     '<div class="heatleg" id="heatLeg" hidden><span>Moins de prises</span><i></i><span>Plus de prises</span></div><div class="muted" id="heatInfo"></div>';
-  const m = $('#map'); m.parentNode.insertBefore(bar, m);
+  const m = $('#map'); ($('#mapCtl') || m.parentNode).appendChild(bar);
   const ys = [...new Set(S().catches.map(c => String(c.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse(), sel = $('#heatYear');
   sel.innerHTML = '<option value="">Année</option>' + ys.map(y => '<option value="' + y + '">' + y + '</option>').join('');
   sel.onchange = () => { if (!sel.value) return; HM.mode = 'y'; HM.year = sel.value; HM.pts = false; $('#heatPts').checked = false; bar.querySelectorAll('[data-hm]').forEach(x => x.classList.remove('on')); sel.classList.add('on'); upd(); drawMap(); };
@@ -371,7 +371,7 @@ function drawMap() {
   });
   let cap = $('#mapCaption'); if (!cap) { cap = document.createElement('p'); cap.id = 'mapCaption'; cap.className = 'muted'; $('#map').parentNode.insertBefore(cap, $('#map').nextSibling); }
   const part = k => tt[k] + ' ' + k.toLowerCase() + (tt[k] > 1 ? 's' : '') + (noZ[k] ? ' (dont ' + noZ[k] + ' sans zone)' : '');
-  cap.textContent = '🐟 Chiffres par zone = ' + spList.map(part).join(' et ') + ' sur ' + (HM.mode === 's' ? 'la saison (1er mars au 31 décembre ' + sy + ')' : hmLab()) + '.';
+  cap.textContent = 'Chiffres par zone = ' + spList.map(part).join(' et ') + ' sur ' + (HM.mode === 's' ? 'la saison (1er mars au 31 décembre ' + sy + ')' : hmLab()) + '.';
   drawCatches();
   if (!drawMap.fitted && pts.length) { drawMap.fitted = true; map.fitBounds(L.latLngBounds(pts).pad(0.15)); }
 }
@@ -463,7 +463,7 @@ function renderImport() {
       '<details ' + (s.cfg.ok ? '' : 'open') + '><summary>Colonnes et détails</summary>' +
       (s.cfg.ok ? (s.cfg.layout === 'long' ? '<div class="grid2">' + Object.keys(ROLE_LABELS).map(r => '<label>' + ROLE_LABELS[r] + '<select class="field" data-sheet="' + si + '" data-role="' + r + '">' + hdrOpts(s, s.cfg.roles[r]) + '</select></label>').join('') +
         (s.cfg.roles.species == null ? '<label>Espèce de la feuille<select class="field" data-sheet="' + si + '" data-role="fixed"><option value="">— à choisir —</option>' + ['Loup', 'Daurade', 'Seiche'].map(x => '<option' + (s.cfg.fixedSpecies === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>' : '') + '</div>' : '<p class="muted">Colonnes détectées par espèce : ' + s.cfg.wide.map(w => esc(w.species + ' (col. ' + (w.col + 1) + ')')).join(', ') + '.</p>') : '<p class="muted">' + esc(s.cfg.reason || '') + '</p>') +
-      (s.res.warnings.length ? '<p class="muted">⚠️ ' + s.res.warnings.slice(0, 8).map(esc).join('<br>⚠️ ') + '</p>' : '') + (s.res.rejected.length ? '<p class="muted">Lignes ignorées : ' + s.res.rejected.slice(0, 8).map(x => 'ligne ' + x.row + ' (' + esc(x.why) + ')').join(', ') + (s.res.rejected.length > 8 ? '…' : '') + '</p>' : '') + '</details></div>').join('') +
+      (s.res.warnings.length ? '<p class="muted">' + CP.ico('alert', 16) + ' ' + s.res.warnings.slice(0, 8).map(esc).join('<br>' + CP.ico('alert', 16) + ' ') + '</p>' : '') + (s.res.rejected.length ? '<p class="muted">Lignes ignorées : ' + s.res.rejected.slice(0, 8).map(x => 'ligne ' + x.row + ' (' + esc(x.why) + ')').join(', ') + (s.res.rejected.length > 8 ? '…' : '') + '</p>' : '') + '</details></div>').join('') +
     '<div class="item"><b>À importer : ' + total + ' prises</b><br>' + (Object.keys(by).sort().map(k => esc(k) + ' : ' + by[k]).join('<br>') || '<span class="muted">rien de reconnu</span>') + '</div>' +
     (other ? '<label class="warn"><input type="checkbox" id="impFix" ' + (imp.fix ? 'checked' : '') + '> ' + other + ' prises ont une date d\'une autre année que le fichier (' + imp.fileYear + '). Cocher pour les ramener à ' + imp.fileYear + ' (utile si c\'est une faute de frappe).</label>' : '') +
     '<div class="row"><button class="btn" id="btnImpGo"' + (total ? '' : ' disabled') + '>Importer ' + total + ' prises</button><button class="btn ghost" id="btnImpCancel">Annuler</button></div><p class="muted">Les prises déjà présentes (même date, espèce et taille) ne sont pas ajoutées deux fois.</p>';
@@ -501,7 +501,7 @@ function setupImport() {
    ===================================================================== */
 function catchRows() {
   const st = S(), zn = id => { const z = st.zones.find(x => x.id === id); return z ? z.name : ''; };
-  return st.catches.slice().sort((a, b) => a.ts - b.ts).map(c => ({ 'Date': c.date, 'Heure': c.hhmm || '', 'Espèce': c.species, 'Taille (cm)': c.size, 'Poids (kg)': c.weight != null ? c.weight : '', 'Poids estimé': c.weightEst ? 'oui' : '', 'Zone': zn(c.zone), 'Leurre (strate)': c.strata || '', 'Appât (daurade)': c.bait && c.bait.length ? c.bait.join(' + ') : '', 'Eau (°C)': c.water != null ? c.water : '', 'Point GPS': c.wpt || '', 'Courant': c.current || '', 'Vent (km/h)': c.meteo ? Math.round(c.meteo.wind) : '', 'Rafales (km/h)': c.meteo ? Math.round(c.meteo.gust) : '', 'Direction (°)': c.meteo ? Math.round(c.meteo.dir) : '', 'Pression (hPa)': c.meteo ? Math.round(c.meteo.press) : '', 'Âge lune (j)': c.moonAge != null ? c.moonAge : '', 'Latitude': c.lat != null ? c.lat : '', 'Longitude': c.lon != null ? c.lon : '', 'Notes': c.notes || '' }));
+  return st.catches.slice().sort((a, b) => a.ts - b.ts).map(c => ({ 'Date': c.date, 'Heure': c.hhmm || '', 'Espèce': c.species, 'Taille (cm)': c.size, 'Poids (kg)': c.weight != null ? c.weight : '', 'Poids estimé': c.weightEst ? 'oui' : '', 'Zone': zn(c.zone), 'Leurre (strate)': c.strata || '', 'Modèle du leurre': c.lureModel || '', 'Couleur du leurre': c.lureColor || '', 'Profondeur (m)': c.depthM != null ? c.depthM : '', 'Appât (daurade)': c.bait && c.bait.length ? c.bait.join(' + ') : '', 'Eau (°C)': c.water != null ? c.water : '', 'Point GPS': c.wpt || '', 'Courant': c.current || '', 'Vent (km/h)': c.meteo ? Math.round(c.meteo.wind) : '', 'Rafales (km/h)': c.meteo ? Math.round(c.meteo.gust) : '', 'Direction (°)': c.meteo ? Math.round(c.meteo.dir) : '', 'Pression (hPa)': c.meteo ? Math.round(c.meteo.press) : '', 'Âge lune (j)': c.moonAge != null ? c.moonAge : '', 'Latitude': c.lat != null ? c.lat : '', 'Longitude': c.lon != null ? c.lon : '', 'Notes': c.notes || '' }));
 }
 async function buildXlsx() {
   await loadScript('xlsx.full.min.js'); const st = S(), wb = XLSX.utils.book_new();
@@ -554,7 +554,7 @@ function setupBackup() {
    ===================================================================== */
 
 /* ===== Appâts : notation en 1 clic, conditions auto, statistiques ===== */
-const BAIT_KINDS = { 'Crabes': '🦀', 'Vers du Ponant': '🪱' }, RATE = [{ e: '😕', t: 'Pas bonne' }, { e: '👍', t: 'Bonne' }, { e: '🤩', t: 'Très bonne' }], MIN_PRED = 10, MIN_BUCKET = 3;
+const BAIT_KINDS = { 'Crabes': 'crab', 'Vers du Ponant': 'worm' }, RATE = [{ e: 'Pas bonne', i: 'sad', t: 'Pas bonne' }, { e: 'Bonne', i: 'thumb', t: 'Bonne' }, { e: 'Très bonne', i: 'wow', t: 'Très bonne' }], MIN_PRED = 10, MIN_BUCKET = 3;
 let bKind = 'Vers du Ponant', baitsCache = [];
 const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 function condAt(ts) {
@@ -596,8 +596,8 @@ function renderBaitStats() {
   if (!model.L.length) { box.className = 'placeholder'; box.textContent = 'Les statistiques apparaîtront dès votre première récolte notée.'; return; }
   const tot = [0, 0, 0]; model.L.forEach(b => tot[b.rate]++);
   box.className = ''; box.innerHTML = '<div class="bigrow">' + RATE.map((r, i) => '<div class="bigstat"><div class="bs-sp">' + r.e + ' ' + r.t + '</div><div class="bs-n">' + tot[i] + '</div></div>').join('') + '</div>' +
-    model.out.map(f => f.g.length ? '<h3>' + f.name + '</h3>' + f.g.map((x, i) => { const p = Math.round(100 * x.avg / 2); return '<div class="stratarow"><div class="sr-top"><span>' + (i === 0 && x.n >= MIN_BUCKET ? '⭐ ' : '') + esc(x.k) + '</span><b>' + p + ' %</b></div><div class="sr-bar"><i style="width:' + p + '%"></i></div><small class="muted">' + x.n + ' récolte' + (x.n > 1 ? 's' : '') + (x.n < MIN_BUCKET ? ' · trop peu pour conclure' : '') + '</small></div>'; }).join('') : '').join('') +
-    '<p class="muted">100 % = toutes les récoltes dans ces conditions étaient « très bonnes ». ⭐ = meilleures conditions (3 récoltes minimum).</p>';
+    model.out.map(f => f.g.length ? '<h3>' + f.name + '</h3>' + f.g.map((x, i) => { const p = Math.round(100 * x.avg / 2); return '<div class="stratarow"><div class="sr-top"><span>' + (i === 0 && x.n >= MIN_BUCKET ? '<span class="pkstar">' + CP.ico('star', 14) + '</span> ' : '') + esc(x.k) + '</span><b>' + p + ' %</b></div><div class="sr-bar"><i style="width:' + p + '%"></i></div><small class="muted">' + x.n + ' récolte' + (x.n > 1 ? 's' : '') + (x.n < MIN_BUCKET ? ' · trop peu pour conclure' : '') + '</small></div>'; }).join('') : '').join('') +
+    '<p class="muted">100 % = toutes les récoltes dans ces conditions étaient « très bonnes ». L\'étoile marque les meilleures conditions (3 récoltes minimum).</p>';
 }
 async function renderBaits() {
   if (!$('#baitAdvice')) return; baitsCache = await CP.db.cfgGet('baits', []);
@@ -613,7 +613,7 @@ function initBaits() {
       const kind = r.dataset.kind; bKind = kind; $$('#bKind button').forEach(x => x.classList.toggle('active', x.dataset.kind === kind)); const rate = +r.dataset.rate, date = $('#bDate').value, hhmm = $('#bTime').value || '00:00', ts0 = new Date(date + 'T' + hhmm).getTime(), ts = isNaN(ts0) ? Date.now() : ts0, cond = condAt(ts);
       const list = await CP.db.cfgGet('baits', []); list.push({ id: Date.now(), ts, date, hhmm, kind, rate, cond, place: $('#bPlace').value.trim(), notes: $('#bNotes').value.trim() });
       await CP.db.cfgSet('baits', list); const n = (await CP.db.cfgGet('unsaved', 0)) + 1; await CP.db.cfgSet('unsaved', n);
-      $('#bNotes').value = ''; setNow(); toast(BAIT_KINDS[kind] + ' ' + kind + ' : ' + RATE[rate].e + ' enregistré ✓'); renderBaits(); return;
+      $('#bNotes').value = ''; setNow(); toast(kind + ' : ' + RATE[rate].e + ', enregistré'); renderBaits(); return;
     }
     if (e.target.closest('#btnBaitUndo')) { const list = await CP.db.cfgGet('baits', []); const i = list.length - 1; if (i < 0) { toast('Aucune note à annuler.'); return; } list.splice(i, 1); await CP.db.cfgSet('baits', list); toast('Dernière note annulée'); renderBaits(); }
   });
@@ -643,7 +643,7 @@ function parseTideCsv(text, tz) {
 }
 let calibData = [];
 function initCalib() {
-  if (!$('#calibFile')) return; const refresh = () => { const tp = CP.state.params.tide, ci = tp.calibInfo; $('#calibState').innerHTML = tp.calibrated && ci ? '✅ Modèle calibré sur ' + Math.round((ci.to - ci.from) / 86400000) + ' jours de mesures (' + new Date(ci.from).toLocaleDateString('fr-FR') + ' → ' + new Date(ci.to).toLocaleDateString('fr-FR') + '), écart moyen ' + ci.rms.toFixed(1).replace('.', ',') + ' cm (avant : ' + ci.rms0.toFixed(1).replace('.', ',') + ' cm).' : '⚠️ Modèle non calibré (valeurs par défaut).'; }; refresh(); CP.onRender.push(refresh);
+  if (!$('#calibFile')) return; const refresh = () => { const tp = CP.state.params.tide, ci = tp.calibInfo; $('#calibState').innerHTML = tp.calibrated && ci ? CP.ico('check', 16) + ' Modèle calibré sur ' + Math.round((ci.to - ci.from) / 86400000) + ' jours de mesures (' + new Date(ci.from).toLocaleDateString('fr-FR') + ' à ' + new Date(ci.to).toLocaleDateString('fr-FR') + '), écart moyen ' + ci.rms.toFixed(1).replace('.', ',') + ' cm (avant : ' + ci.rms0.toFixed(1).replace('.', ',') + ' cm).' : CP.ico('alert', 16) + ' Modèle non calibré (valeurs par défaut).'; }; refresh(); CP.onRender.push(refresh);
   const read = async () => { const f = $('#calibFile').files[0]; if (!f) return; calibData = parseTideCsv(await f.text(), $('#calibTz').value); $('#btnCalib').disabled = calibData.length < 240; $('#calibPreview').textContent = calibData.length ? calibData.length + ' mesures lues, du ' + new Date(calibData[0].t).toLocaleDateString('fr-FR') + ' au ' + new Date(calibData[calibData.length - 1].t).toLocaleDateString('fr-FR') + (calibData.length < 240 ? ' : trop peu (minimum 10 jours).' : '.') : 'Fichier non reconnu : il faut une colonne date/heure puis une colonne hauteur (m ou cm).'; };
   $('#calibFile').addEventListener('change', read); $('#calibTz').addEventListener('change', read);
   $('#btnCalib').addEventListener('click', async () => {

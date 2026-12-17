@@ -307,3 +307,45 @@ details.sim summary::-webkit-details-marker{display:none}
 .heatbar #heatSeg{gap:4px}
 .heatbar #heatSeg button{font-size:13px;padding:8px 2px;white-space:nowrap}
 .heatbar #heatSeg select#heatYear{font-size:13px;padding:8px 0;flex:1.2;appearance:none;-webkit-appearance:none;text-align:center;text-align-last:center}
+.simrel{font-size:13px;color:var(--text);margin:6px 0 10px;line-height:1.45}.simrel b{font-weight:700}
+
+/* v1.8 : jeu d'icônes au trait unique */
+[data-ico],.btn svg,.subtabs svg,.daybanner svg,.kindsel svg,h3 svg,.warnline svg,.muted svg,.bs-sp svg{vertical-align:-3px;flex:none}
+[data-ico]{display:inline-flex;align-items:center}
+.btn,.subtabs button,.kindsel button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.daybanner svg{margin-right:6px}
+.stars{display:inline-flex;gap:1px;vertical-align:middle}.stars .st{display:inline-flex}.stars svg{stroke-width:1.5}
+.stars .on{color:#b45309}.stars .on svg{fill:currentColor}.stars .off{color:var(--muted);opacity:.7}
+:root[data-theme="night"] .stars .on{color:#fbbf24}
+#sessStars{display:inline-flex}
+.pkstar{display:inline-flex;color:#b45309;vertical-align:-2px}.pkstar svg{fill:currentColor}:root[data-theme="night"] .pkstar{color:#fbbf24}
+i.cd{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+i.cd.ok{background:#15803d}i.cd.pr{background:#d97706}i.cd.df{background:#dc2626}
+.ratebtns .rate span{display:flex;justify-content:center;margin-bottom:2px}
+.zbtns .btn{min-width:44px;min-height:44px;padding:0}
+.icon-btn svg{display:block;margin:auto}
+
+/* v1.8 : contraste >= 4,5:1 (thème clair) et zones tactiles >= 44 px */
+:root{--accent-text:#065666}:root[data-theme="night"]{--accent-text:var(--accent)}
+.simseg button.on,.simseg select#heatYear.on{color:var(--accent-text)}
+:root:not([data-theme="night"]) .rchip:not(.none){color:color-mix(in srgb,var(--rc) 55%,#000)}
+:root:not([data-theme="night"]) .tld.up{color:#15692f}:root:not([data-theme="night"]) .tld.dn{color:#a61e24}
+:root[data-theme="night"] .tld.dn{color:#f28b8b}
+.btn,.btn.small,.simseg button,.heatbar #heatSeg button,.heatbar #heatSeg select#heatYear,.yearnav .btn,#jPrev,#jNext,#simMore,#btnParse,#btnBaitUndo,select.field{min-height:44px}
+.yearnav .btn,#jPrev,#jNext{min-width:44px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.tabbar button{font-size:.8rem}
+.tabbar{--tabh:68px}
+.row .btn.small,.heatbar label{min-height:44px;display:inline-flex;align-items:center}
+:root[data-theme="night"] .tld.up{color:#4ade80}
+.blankline{color:var(--text)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.heatbar label{gap:8px}
+.leaflet-touch .leaflet-bar a{width:44px;height:44px;line-height:44px;font-size:20px}
+.leaflet-bar a{width:44px!important;height:44px!important;line-height:44px!important;font-size:22px!important}
+.tl.tl4{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;font-size:1rem}
+.mapctl{margin-bottom:8px}.mapctl>summary{font-weight:600;border:1px solid var(--line);border-radius:12px;padding:6px 12px;background:var(--surface)}
+.mapctl[open]>summary{margin-bottom:10px}
+.map{min-height:max(340px,58vh)}
+.luredetail{display:grid;grid-template-columns:1fr 1fr;gap:8px}.luredetail label:last-child{grid-column:1/-1}.luredetail[hidden]{display:none}
+.zfew{color:#a16207;font-weight:600}:root[data-theme="night"] .zfew{color:#fbbf24}.zstars small{font-size:12px;margin-left:4px}

@@ -44,7 +44,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
   <img src="icon.svg?v=2" alt="Logo Carnet de pêche">
   <h1>Carnet de pêche</h1>
   <div>Mode d'emploi complet</div>
-  <div class="ver">La Grande-Motte · Étang du Ponant, Canal du Vidourle, Plage de l'Espiguette<br>Version 1.1 du mode d'emploi · décembre 2026</div>
+  <div class="ver">La Grande-Motte · Étang du Ponant, Canal du Vidourle, Plage de l'Espiguette<br>Version 1.8 du mode d'emploi · décembre 2026</div>
 </div>
 
 <nav class="toc"><b>Sommaire</b>
@@ -118,7 +118,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <ul>
 <li><b>Marées et courants du Grau</b> : courbe de la journée et heures clés. C'est un <b>indice</b> : en Méditerranée la marée est faible et le vent et la pression pèsent autant. Voir « Calibrage de la marée ».</li>
 <li><b>Eau et lune</b> : température de l'étang si vous l'avez saisie (moins de 24 h), sinon température de la mer à 7 h avec la houle ; phase de la lune et effet sur les courants.</li>
-<li><b>Pics d'activité</b> : aube, crépuscule et étales, avec les heures. ⭐ = aube ou crépuscule qui coïncide avec une étale.</li>
+<li><b>Pics d'activité</b> : aube, crépuscule et étales, avec les heures. L'étoile = aube ou crépuscule qui coïncide avec une étale.</li>
 <li><b>Jours jumeaux</b> : voir « Comprendre les calculs ».</li>
 <li><b>Récap du jour</b> (sous-onglet Aujourd'hui) : même fiche, de l'heure actuelle à 21 h. Bouton « Actualiser ».</li>
 <li><b>Raccourcis</b> : Météo Consult Marine, Windy, Fishing Points, marées La Grande-Motte.</li>
@@ -137,7 +137,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <h3>Nouvelle prise</h3>
 <ul>
 <li><b>Dictée vocale</b> : touchez le micro et dites par exemple « Loup 48 cm, cassure, surface, stickbait, point 14, eau 17 degrés ». L'appli remplit les champs (espèce, taille, zone grâce aux mots-clés, leurre, point GPS, eau). Vérifiez, corrigez si besoin. Vous pouvez aussi écrire la phrase dans la zone de texte et toucher « Analyser le texte ».</li>
-<li><b>Champs</b> : espèce (loup, daurade, seiche), taille, poids (estimé automatiquement s'il est vide), zone, type de leurre (loup uniquement : surface, artist ou poisson nageur, souple) ; pour la daurade, cases à cocher <b>Crabe</b> et <b>Vers</b> à la place du leurre (vous pouvez dire « crabe » ou « vers » à la dictée), eau, point GPS, courant observé, notes.</li>
+<li><b>Champs</b> : espèce (loup, daurade, seiche), taille, poids (estimé automatiquement s'il est vide), zone, type de leurre (loup uniquement : surface, artist ou poisson nageur, souple), <b>modèle</b>, <b>couleur</b> et <b>profondeur de pêche</b> du leurre (facultatifs ; les modèles et couleurs déjà saisis sont proposés ; ils figurent dans le journal et dans l'export Excel) ; pour la daurade, cases à cocher <b>Crabe</b> et <b>Vers</b> à la place du leurre (vous pouvez dire « crabe » ou « vers » à la dictée), eau, point GPS, courant observé, notes.</li>
 <li><b>Photo</b> : prise depuis l'appareil, réduite automatiquement.</li>
 <li><b>Zone</b> : si vous n'en choisissez pas, l'appli utilise votre position GPS pour la deviner. Dans tous les cas, la position GPS de la prise est enregistrée pour la carte (voir « Carte et zones »).</li>
 <li><b>Météo</b> : le vent, la pression, les nuages et l'eau de mer de l'instant sont enregistrés avec la prise.</li>
@@ -146,7 +146,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <p>Sous « Enregistrer la prise », deux gros nombres : poissons <b>maillés</b> (vert) et <b>non maillés</b> (orange) de la session pour l'<b>espèce sélectionnée</b> dans le formulaire (qu'elle vienne du vocal, de la saisie ou du menu). Mailles : loup 30 cm, daurade 23 cm (modifiables dans Réglages). Pour la seiche, un seul nombre. Hors session, les compteurs comptent les prises du jour.</p>
 <h3>Bredouille, touche et sorties sans prise</h3>
 <ul>
-<li><b>Bredouille 0 ★</b> : marque la session comme sans poisson.</li>
+<li><b>Bredouille</b> : marque la session comme sans poisson.</li>
 <li><b>Touche / suivi</b> : compte une touche sans prise.</li>
 <li>Une session terminée sans prise est <b>enregistrée comme sortie sans prise</b> avec la météo et la température d'eau. Elle compte ensuite dans les jours jumeaux.</li>
 <li><b>Ajouter une sortie sans prise (passée)</b>, tout en bas de l'onglet : date et heure d'une ancienne sortie sans prise.</li>
@@ -163,10 +163,12 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 
 <section id="carte"><h2>5. Carte et zones</h2>
 <p>La carte sert à voir <b>où</b> vous prenez vos poissons : combien par zone, où ça mord en ce moment, et quels endroits vous réussissent le mieux depuis toujours.</p>
+<h3>Replier les réglages</h3>
+<p>Pour agrandir la carte, les boutons du haut (fond, espèce, période, zones) sont rangés sous la ligne <b>Réglages de la carte</b>. Touchez-la pour les ouvrir ou les refermer.</p>
 <h3>Les boutons du haut</h3>
 <ul>
 <li><b>Satellite / Plan</b> : fond de carte. Il demande une connexion ; les parties de carte déjà vues restent disponibles hors ligne.</li>
-<li><b>Moi</b> : centre la carte sur votre position.</li>
+<li><b>Ma position</b> : centre la carte sur votre position.</li>
 <li><b>+ Zone</b> : crée une nouvelle zone à vous.</li>
 <li><b>Import .GPX</b> : lit un fichier de waypoints (par exemple exporté d'un sondeur) et signale les prises proches.</li>
 </ul>
@@ -199,13 +201,13 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <li><b>Les anciennes prises</b> (avant cette version) n'ont pas de point : elles n'apparaissent ni en points ni dans la chaleur, mais restent comptées dans les chiffres par zone. Les points et la chaleur se rempliront au fil de vos sorties.</li>
 </ul>
 <h3>Liste des zones</h3>
-<p>Pour chaque zone : pastille de sécurité (🟢 🟠 🔴), note de 1 à 5 étoiles (d'après les journées qui ressemblent au jour visé), puis quatre boutons :</p>
+<p>Pour chaque zone : pastille de sécurité (point vert, orange ou rouge), note de 1 à 5 étoiles (d'après les journées qui ressemblent au jour visé), puis quatre boutons :</p>
 <table>
 <tr><th>Bouton</th><th>Action</th></tr>
-<tr><td>🔎</td><td>Voir la zone sur la carte.</td></tr>
-<tr><td>✎</td><td>Tracer ou modifier le contour (polygone fermé). Touchez les points sur la carte, puis validez.</td></tr>
-<tr><td>📍</td><td>Placer le centre de la zone.</td></tr>
-<tr><td>🏷️</td><td>Mots-clés vocaux : les mots qui, dits à voix haute, désignent cette zone.</td></tr>
+<tr><td>Loupe</td><td>Voir la zone sur la carte.</td></tr>
+<tr><td>Crayon</td><td>Tracer ou modifier le contour (polygone fermé). Touchez les points sur la carte, puis validez.</td></tr>
+<tr><td>Épingle</td><td>Placer le centre de la zone.</td></tr>
+<tr><td>Étiquette</td><td>Mots-clés vocaux : les mots qui, dits à voix haute, désignent cette zone.</td></tr>
 </table>
 <p>Zones d'origine : Port Grégau Belambra, 2x2 voies et parking voile, Abîmes et planches, Chevaux bouées milieu, Filets virage, Cassure terrain de foot, Canal du Vidourle (Bassine), Plage de l'Espiguette, plus vos zones.</p>
 <div class="tip">Les notes et pastilles de sécurité sont calculées pour aujourd'hui avant 17 h, pour demain après 17 h. Une ligne au-dessus de la liste le précise.</div>
@@ -263,6 +265,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <li><b>1 ou 2 jours</b> : seulement les cartes, sans plan (trop peu pour conclure).</li>
 <li><b>Aucun jour</b> : une seule ligne grise « Aucun jour passé comparable… ». C'est voulu : mieux vaut rien qu'une information qui ne sert pas.</li>
 </ul>
+<p><b>Fiabilité mesurée.</b> En haut du bloc, l'appli rejoue vos sorties passées : pour chacune, elle ne regarde que les sorties antérieures (en écartant les 3 jours voisins) et note si les jours jumeaux annonçaient du loup. Exemple sur votre historique : quand au moins 6 jours jumeaux sur 10 avaient donné du loup, vous en avez pris dans 64 % des cas, contre 24 % quand 3 sur 10 ou moins. Attention : les sorties sans prise ne sont pas notées, ce qui gonfle ces pourcentages. <b>La saison</b> pèse lourd (loup surtout d'août à décembre, daurade d'avril à juillet) : une pastille « Saison » est affichée sur chaque jour jumeau ; la météo et la lune affinent, elles ne décident pas.</p>
 <p>Le classement des zones de la carte et le poisson visé du Briefing utilisent un seuil plus large et ne sont pas concernés.</p>
 <ul>
 <li><b>Choix de l'espèce</b> : boutons Loup | Daurade en haut. Les deux ne sont jamais mélangées. À l'ouverture, c'est l'espèce que le Briefing met en priorité.</li>
@@ -274,7 +277,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <li>Plus vous notez de sorties (même sans prise), de zones, d'heures et d'appâts, plus le plan est précis.</li>
 </ul>
 <h3>Zones</h3>
-<p>Les étoiles de zones viennent des prises faites lors des journées qui ressemblent au jour visé ; les poissons maillés comptent davantage, les gros encore plus. Les prises <b>sans zone</b> ne comptent pas : indiquez la zone à chaque prise.</p>
+<p>Les étoiles de zones viennent des prises faites lors des journées qui ressemblent au jour visé ; les poissons maillés comptent davantage, les gros encore plus. Les prises <b>sans zone</b> ne comptent pas : indiquez la zone à chaque prise. La note est <b>relative</b> (la meilleure zone a toujours 5 étoiles) : le nombre de journées derrière chaque note est affiché, et en dessous de 5 journées la note est signalée « peu fiable ». Test sur vos 228 journées avec zone : prédire la zone par les jours jumeaux (39 % de bonnes réponses) ne fait pas mieux que « la zone la plus fréquente à la même saison » (41 %). Servez-vous des étoiles comme d'un repère, pas d'une consigne.</p>
 <h3>Poisson visé</h3>
 <p>Calculé à partir de vos prises des journées proches (ou de la même période de l'année), maillés pondérés. En l'absence de données, la saison décide : daurade d'avril à septembre, loup le reste de l'année.</p>
 <h3>Marée</h3>
@@ -290,9 +293,9 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <section id="securite"><h2>9. Sécurité</h2>
 <table>
 <tr><th>Lieu</th><th>Règle de l'appli</th></tr>
-<tr><td>Kayak / annexe</td><td>🔴 Interdit si orage ou rafales ≥ 30 km/h · 🟠 prudence si vent moyen ≥ 20 km/h · 🟢 sinon</td></tr>
-<tr><td>Plage de l'Espiguette</td><td>🔴 Interdit si orage ou rafales &gt; 30 km/h</td></tr>
-<tr><td>Ponton Grégau, Canal du Vidourle</td><td>🔴 À éviter seulement en cas d'orage</td></tr>
+<tr><td>Kayak / annexe</td><td>Rouge : interdit si orage ou rafales ≥ 30 km/h · orange : prudence si vent moyen ≥ 20 km/h · vert sinon</td></tr>
+<tr><td>Plage de l'Espiguette</td><td>Rouge : interdit si orage ou rafales &gt; 30 km/h · rouge aussi si houle prévue ≥ 1,5 m · orange si houle ≥ 1 m (seuils indicatifs de l'appli, la houle vient d'un modèle au large)</td></tr>
+<tr><td>Ponton Grégau, Canal du Vidourle</td><td>Rouge : à éviter seulement en cas d'orage</td></tr>
 </table>
 <div class="warn">L'appli est une aide à la décision. Elle ne remplace ni la météo marine officielle, ni votre jugement. Vérifiez les bulletins avant de sortir, portez votre gilet, prévenez quelqu'un.</div>
 </section>
@@ -317,7 +320,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <tr><td>La carte est vide</td><td>La carte a besoin d'une connexion pour les fonds de carte. Les zones et les prises restent disponibles.</td></tr>
 <tr><td>Aucun point ni chaleur sur la carte</td><td>Seules les prises faites avec la localisation autorisée ont un point. Vérifiez l'espèce choisie (Loup, Daurade, Les deux) et la période. Les anciennes prises n'ont pas de position : elles restent visibles dans les chiffres par zone (case « Chiffres par zone »).</td></tr>
 <tr><td>Un point est mal placé sur la carte</td><td>Touchez-le puis « Retirer ce point de la carte ». La prise est conservée.</td></tr>
-<tr><td>Le vocal ne comprend pas la zone</td><td>Ajoutez des mots-clés à la zone (🏷️) ou choisissez la zone dans la liste.</td></tr>
+<tr><td>Le vocal ne comprend pas la zone</td><td>Ajoutez des mots-clés à la zone (bouton étiquette) ou choisissez la zone dans la liste.</td></tr>
 <tr><td>Les cases « zones » disent « pas assez de prises »</td><td>Peu de prises ont une zone. Indiquez-la à chaque prise ; l'appli la déduit du GPS si vous êtes sur place.</td></tr>
 <tr><td>La marée me semble décalée</td><td>C'est un indice. Comparez au raccourci « Marées La Grande-Motte » ou calibrez (Réglages).</td></tr>
 <tr><td>J'ai supprimé une prise par erreur</td><td>Restaurez votre dernière sauvegarde ZIP.</td></tr>
@@ -328,9 +331,10 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <section id="versions"><h2>12. Historique des versions</h2>
 <table>
 <tr><th>Date</th><th>Nouveautés</th></tr>
+<tr><td>Décembre 2026 (v1.8)</td><td>Un seul jeu d'icônes au trait à la place des émojis ; étoiles remplacées par des étoiles dessinées. Thème clair au contraste conforme (4,5:1), zones tactiles de 44 px, textes d'au moins 12 px. Briefing raccourci : case marée avec les quatre extrêmes du jour, liste de marée supprimée. Carte : réglages repliables. Loup : modèle, couleur et profondeur du leurre. Étoiles de zones avec le nombre de journées. Houle intégrée à la sécurité de l'Espiguette. Jours jumeaux : seuil 70 %, fiabilité mesurée, pastille de saison.</td></tr>
 <tr><td>Décembre 2026 (v1.7)</td><td>Carte : choix de l'espèce (Loup | Daurade | Les deux) et de la période (7 jours | 30 jours | Saison | Tout | menu Année). Points précis avec lettre L/D sur 7 jours, carte de chaleur sur les autres périodes (curseur d'étalement, case « Points »), retrait d'un point mal placé. Chiffres par zone avec loups et daurades, qui suivent vos choix, et années précédentes. La position GPS est relevée à chaque prise (loup et daurade), même quand vous donnez la zone.</td></tr>
 <tr><td>Décembre 2026 (v1.6)</td><td>Carnet : nouvel onglet « Tailles » (moyenne par an sur les maillés, % maillés / non maillés, quand les gros par mois, classes de taille, tendance sur 10 prises). L'Album passe dans Outils à la place de « Saison », retiré.</td></tr>
-<tr><td>Décembre 2026 (v1.5)</td><td>Jours jumeaux : seuil de ressemblance (80 % par défaut, réglable), plan affiché à partir de 3 jours, ligne grise si aucun jour comparable, résultat « 2 loups pris » / poisson barré « Pas de loup ».</td></tr>
+<tr><td>Décembre 2026 (v1.5)</td><td>Jours jumeaux : seuil de ressemblance (70 % par défaut, réglable), plan affiché à partir de 3 jours, ligne grise si aucun jour comparable, résultat « 2 loups pris » / poisson barré « Pas de loup ».</td></tr>
 <tr><td>Décembre 2026 (v1.4)</td><td>Jours jumeaux refondus : choix Loup | Daurade, plan suggéré (zone, créneau, technique ou appât, courant estimé), frise horaire, pastilles de comparaison avec demain, ligne « Bredouilles » avec les dates.</td></tr>
 <tr><td>Décembre 2026 (v1.3)</td><td>Carnet : trois onglets « Cumul par an », « Cumul par mois » (tuiles de mars à décembre, toutes les années, prises du mois avec miniatures) et « Album ». L'ancien « Journal » devient « Cumul par mois ».</td></tr>
 <tr><td>Décembre 2026 (v1.2)</td><td>Daurade : appât crabe / vers à cocher à l'enregistrement, et statistiques « Daurade : crabe ou vers » (où, quand, par quel temps) dans Carnet › Cumul par an.</td></tr>

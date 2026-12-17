@@ -36,9 +36,11 @@
     });
   });
 
+  const THEME_IC = { sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>', moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>' };
+  const themeSvg = k => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + THEME_IC[k] + '</svg>';
   function applyTheme(t){
     document.documentElement.dataset.theme = t;
-    $('#themeBtn').textContent = t === 'night' ? '☀️' : '🌙';
+    $('#themeBtn').innerHTML = themeSvg(t === 'night' ? 'sun' : 'moon'); $('#themeBtn').setAttribute('aria-label', t === 'night' ? 'Passer en thème clair' : 'Passer en thème sombre');
     $('meta[name="theme-color"]').content = t === 'night' ? '#0B1F3A' : '#F4F8FB';
   }
   applyTheme(cfg.get('theme', 'night'));
@@ -72,7 +74,7 @@
   // Strate du leurre : visible uniquement pour le loup
   const sp = $('#fSpecies'), strata = $('#lblStrata');
   const bait = $('#lblBait');
-  const syncStrata = () => { strata.hidden = sp.value !== 'Loup'; if (bait) bait.hidden = sp.value !== 'Daurade'; };
+  const lureD = $('#lureDetail'); const syncStrata = () => { strata.hidden = sp.value !== 'Loup'; if (lureD) lureD.hidden = sp.value !== 'Loup'; if (bait) bait.hidden = sp.value !== 'Daurade'; };
   sp.addEventListener('change', syncStrata); syncStrata();
 
   // Lien direct depuis l'alerte .ics : ?briefing=demain

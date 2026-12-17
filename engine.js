@@ -7,7 +7,7 @@
 const DEFAULTS = {
   maille: { loup: 30, daurade: 23 },
   big: { loup: 45, daurade: 30 },                         // seuil « gros poisson » (cm) pour les stats de tailles
-  simMin: 80,                                           // seuil de ressemblance (%) des jours jumeaux affichés
+  simMin: 70,                                           // seuil de ressemblance (%) des jours jumeaux affichés
   weight: { loup: { a: 0.0080, b: 3.03 }, daurade: { a: 0.0166, b: 2.98 } },   // W(g) = a * L(cm)^b
   tide: {
     amp: { M2: 3.0, S2: 1.5, K1: 2.5, O1: 1.2 },       // cm, valeurs modestes à calibrer
@@ -101,7 +101,7 @@ function category(species, size, params) {
   return '';
 }
 const isMaille = (c, params) => (c.species === 'Loup' && c.size >= params.maille.loup) || (c.species === 'Daurade' && c.size >= params.maille.daurade);
-const starString = n => '★'.repeat(n) + '☆'.repeat(4 - n);
+const starString = n => n + ' étoile' + (n > 1 ? 's' : '');
 function estWeightKg(species, size, wp) { const k = wp && wp[species === 'Loup' ? 'loup' : species === 'Daurade' ? 'daurade' : '']; if (!k || !(size > 0)) return null; return k.a * Math.pow(size, k.b) / 1000; }
 function calibrateWeights(catches, defaults) {     // régression log-log, dès 10 poissons pesés par espèce
   const out = {}; ['Loup', 'Daurade'].forEach(sp => {
@@ -235,12 +235,13 @@ function summarize(rows, key, h0, h1) {
   return { wind: avg(x => x.wind), gust: mx(x => x.gust), dir: circMean(r.map(x => x.dir).filter(x => x != null)), press: avg(x => x.press),
     pressTrend: press.length > 1 ? press[press.length - 1] - press[0] : null, storm: r.some(x => STORM.has(x.code)), tMin: Math.min.apply(null, r.map(x => x.temp).filter(x => x != null)), tMax: mx(x => x.temp), n: r.length };
 }
+const WAVE_ORANGE = 1.0, WAVE_RED = 1.5;   // seuils indicatifs de l'appli (houle du modèle Open-Meteo, large de la côte), pas une règle officielle
 function safety(s) {
   if (!s) return null; const g = s.gust != null ? s.gust : s.wind, w = s.wind != null ? s.wind : 0, fmt = v => Math.round(v);
   const L = (lvl, txt) => ({ level: lvl, text: txt });
   return {
     kayak: s.storm ? L('red', 'Interdit : orage prévu') : g >= 30 ? L('red', 'Interdit : rafales ' + fmt(g) + ' km/h (≥ 30)') : w >= 20 ? L('orange', 'Prudence : vent moyen ' + fmt(w) + ' km/h (idéal < 20)') : L('green', 'Praticable : vent ' + fmt(w) + ' km/h, rafales ' + fmt(g)),
-    espiguette: s.storm ? L('red', 'Interdit : orage prévu') : g > 30 ? L('red', 'Interdit : rafales ' + fmt(g) + ' km/h (> 30)') : L('green', 'Praticable : rafales ' + fmt(g) + ' km/h'),
+    espiguette: s.storm ? L('red', 'Interdit : orage prévu') : g > 30 ? L('red', 'Interdit : rafales ' + fmt(g) + ' km/h (> 30)') : s.wave != null && s.wave >= WAVE_RED ? L('red', 'Déconseillé : houle prévue ' + String(s.wave.toFixed(1)).replace('.', ',') + ' m (seuil de l\'appli : ' + String(WAVE_RED).replace('.', ',') + ' m)') : s.wave != null && s.wave >= WAVE_ORANGE ? L('orange', 'Prudence : houle prévue ' + String(s.wave.toFixed(1)).replace('.', ',') + ' m (seuil de l\'appli : ' + String(WAVE_ORANGE).replace('.', ',') + ' m)') : L('green', 'Praticable : rafales ' + fmt(g) + ' km/h' + (s.wave != null ? ', houle ' + String(s.wave.toFixed(1)).replace('.', ',') + ' m' : ', houle inconnue')),
     ponton: s.storm ? L('red', 'Orage prévu : à éviter') : L('green', 'Praticable (hors orage)'),
     vidourle: s.storm ? L('red', 'Orage prévu : à éviter') : L('green', 'Praticable (hors orage)')
   };
@@ -281,6 +282,23 @@ function similarDays(catches, targetKey, targetMeteoAt, topN, blanks) {
     res.push({ date, score, catches: g, blank: g.length === 0, ref: r.meteo, tm, refMoon: r.moonAge != null ? r.moonAge : moonInfo(r.ts).age });
   });
   res.sort((a, b) => b.score - a.score); const out = res.slice(0, topN || 5); out.total = res.length; out.close = res.filter(x => x.score >= 0.6).length; out.blanks = res.filter(x => x.blank).length; return out;
+}
+
+/* Contrôle de fiabilité : pour chaque journée passée, on regarde ce que ses jours jumeaux (uniquement antérieurs, hors ±3 jours) auraient annoncé, puis ce qui s'est réellement passé. */
+const _btCache = {};
+function backtest(catches, sp, K, gap) {
+  K = K || 10; gap = gap == null ? 3 : gap;
+  const ck = sp + '|' + catches.length + '|' + (catches[0] ? catches[0].ts : 0); if (_btCache[ck]) return _btCache[ck];
+  const g = {}; catches.forEach(c => { if (c.meteo && c.date) { const d = g[c.date] || (g[c.date] = { date: c.date, m: c.meteo, moon: c.moonAge, ts: c.ts, has: false }); if (c.species === sp) d.has = true; } });
+  const D = Object.keys(g).sort().map(k => g[k]), dayN = k => Math.round(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 86400000), out = { n: 0, base: 0, hi: { n: 0, y: 0 }, lo: { n: 0, y: 0 } };
+  const feat = d => ({ wind: d.m.wind, dir: d.m.dir, press: d.m.press, pTrend: d.m.pTrend, cloud: d.m.cloud, moonAge: d.moon != null ? d.moon : moonInfo(d.ts).age, doy: doyOf(d.date) }), F = D.map(feat);
+  let ys = 0;
+  D.forEach((t, i) => {
+    const pool = []; for (let j = 0; j < i; j++) if (dayN(t.date) - dayN(D[j].date) > gap) pool.push(j); if (pool.length < K) return;
+    const top = pool.map(j => [similarity(F[i], F[j]), j]).sort((a, b) => b[0] - a[0]).slice(0, K), p = top.filter(x => D[x[1]].has).length / K, y = t.has ? 1 : 0;
+    out.n++; ys += y; if (p >= 0.6) { out.hi.n++; out.hi.y += y; } else if (p <= 0.3) { out.lo.n++; out.lo.y += y; }
+  });
+  out.base = out.n ? ys / out.n : 0; _btCache[ck] = out; return out;
 }
 function strataAdvice(similar, allCatches) {
   const count = list => { const o = { surface: 0, artist: 0, souple: 0 }; list.forEach(c => { if (c.species === 'Loup' && o[c.strata] != null) o[c.strata]++; }); return o; };
@@ -348,7 +366,7 @@ function meteoAt(rows, ms) {
 const Core = { DEFAULTS, RECORDS_SEED, ZONES_DEFAULT, deepMerge, parisParts, dateKey, dayStartMs, addDays, fmtTime, hourOf, fmtDateFr, catchTs,
   starsLoup, starsDaurade, starsSeiche, sessionStars, category, isMaille, starString, estWeightKg, calibrateWeights, moonInfo, sunTimes,
   harmonic, levelAt, levelSeries, slopeAt, currentIndex, findExtrema, tideKeyTimes, circMean, cardinal, summarize, safety, activityPeaks,
-  similarity, similarDays, strataAdvice, fitTide, tideArgs, fetchMarine, seaAt, parseMarine, cpue, haversine, inPolygon, assignZone, buildIcs, parseOM, meteoAt, fetchForecast, fetchArchive, fetchRecent, doyOf };
+  similarity, similarDays, backtest, strataAdvice, fitTide, tideArgs, fetchMarine, seaAt, parseMarine, cpue, haversine, inPolygon, assignZone, buildIcs, parseOM, meteoAt, fetchForecast, fetchArchive, fetchRecent, doyOf };
 root.CPCore = Core;
 if (typeof module !== 'undefined' && module.exports) module.exports = Core;
 if (typeof document === 'undefined') return;
@@ -404,15 +422,16 @@ function tideSvg(tt) {
   const vs = s.map(p => p.v), mn = Math.min.apply(null, vs) - 0.5, mx = Math.max.apply(null, vs) + 0.5;
   const X = t => pl + (t - tt.d0) / (tt.d1 - tt.d0) * (W - pl - pr), Y = v => pt + (mx - v) / (mx - mn) * (H - pt - pb);
   let d = ''; s.forEach((p, i) => { d += (i ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p.v).toFixed(1); });
-  let g = ''; for (let h = 0; h <= 24; h += 6) g += '<line x1="' + X(tt.d0 + h * 3600000) + '" x2="' + X(tt.d0 + h * 3600000) + '" y1="' + pt + '" y2="' + (H - pb) + '" stroke="var(--line)"/><text x="' + X(tt.d0 + h * 3600000) + '" y="' + (H - 6) + '" font-size="10" text-anchor="middle" fill="var(--muted)">' + h + 'h</text>';
-  const lab = tt.extrema.map(e => '<circle cx="' + X(e.t) + '" cy="' + Y(e.v) + '" r="3.5" fill="var(--gold)"/><text x="' + X(e.t) + '" y="' + (Y(e.v) + (e.type === 'high' ? -7 : 14)) + '" font-size="10" text-anchor="middle" fill="var(--text)">' + fmtTime(e.t) + '</text>').join('');
+  let g = ''; for (let h = 0; h <= 24; h += 6) g += '<line x1="' + X(tt.d0 + h * 3600000) + '" x2="' + X(tt.d0 + h * 3600000) + '" y1="' + pt + '" y2="' + (H - pb) + '" stroke="var(--line)"/><text x="' + X(tt.d0 + h * 3600000) + '" y="' + (H - 6) + '" font-size="12" text-anchor="middle" fill="var(--muted)">' + h + 'h</text>';
+  const lab = tt.extrema.map(e => '<circle cx="' + X(e.t) + '" cy="' + Y(e.v) + '" r="3.5" fill="var(--gold)"/><text x="' + X(e.t) + '" y="' + (Y(e.v) + (e.type === 'high' ? -7 : 14)) + '" font-size="12" text-anchor="middle" fill="var(--text)">' + fmtTime(e.t) + '</text>').join('');
   const now = Date.now(), nowX = now >= tt.d0 && now <= tt.d1 ? '<line x1="' + X(now) + '" x2="' + X(now) + '" y1="' + pt + '" y2="' + (H - pb) + '" stroke="var(--danger)" stroke-dasharray="3 3"/>' : '';
-  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Courbe du niveau d\'eau estimé">' + g + '<text x="2" y="' + (pt + 4) + '" font-size="10" fill="var(--muted)">' + Math.round(mx) + ' cm</text><text x="2" y="' + (H - pb) + '" font-size="10" fill="var(--muted)">' + Math.round(mn) + '</text><path d="' + d + '" fill="none" stroke="var(--accent)" stroke-width="2.2"/>' + nowX + lab + '</svg>';
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Courbe du niveau d\'eau estimé">' + g + '<text x="2" y="' + (pt + 4) + '" font-size="12" fill="var(--muted)">' + Math.round(mx) + ' cm</text><text x="2" y="' + (H - pb) + '" font-size="12" fill="var(--muted)">' + Math.round(mn) + '</text><path d="' + d + '" fill="none" stroke="var(--accent)" stroke-width="2.2"/>' + nowX + lab + '</svg>';
 }
 const dot = l => '<span class="dot ' + l + '"></span>';
 function buildBriefing(key, fromHr) {
   const rows = S.forecast || [], tp = S.params.tide, tt = tideKeyTimes(key, tp, rows), mid = dayStartMs(key) + 12 * 3600000, moon = moonInfo(mid);
-  const sum = summarize(rows, key, fromHr == null ? 5 : fromHr, 21), pk = activityPeaks(key, tt, S.params.lat, S.params.lon);
+  const sum = summarize(rows, key, fromHr == null ? 5 : fromHr, 21), waveMax = (() => { const a = dayStartMs(key) + (fromHr == null ? 5 : fromHr) * 3600000, b = dayStartMs(key) + 21 * 3600000, v = (S.marine || []).filter(x => x.t >= a && x.t <= b && x.wave != null).map(x => x.wave); return v.length ? Math.max.apply(null, v) : null; })(); if (sum) sum.wave = waveMax;
+  const pk = activityPeaks(key, tt, S.params.lat, S.params.lon);
   const nowSlope = slopeAt(Date.now(), tp, rows), cur = currentIndex(nowSlope, tp);
   const tMeteo = hr => meteoAt(rows, dayStartMs(key) + hr * 3600000), sim = similarDays(S.catches, key, tMeteo, 5, S.blanks);
   const pool = similarDays(S.catches, key, tMeteo, 40, S.blanks);
@@ -437,17 +456,18 @@ function bestWindow(hs) {
   return best.n >= 2 ? { a: best.st, b: best.st + 3, n: best.n, tot: hs.length } : null;
 }
 const topOf = (arr, fn) => { const o = {}; arr.forEach(x => { const k = fn(x); if (k) o[k] = (o[k] || 0) + 1; }); const e = Object.entries(o).sort((a, b) => b[1] - a[1]); return e.length ? { k: e[0][0], n: e[0][1], all: e } : null; };
-function simChips(s) {
+function simChips(s, key) {
   const r = s.ref, t = s.tm; if (!r || !t) return '';
   const lvl = (d, ok, pr) => d <= ok ? 'ok' : d <= pr ? 'pr' : 'df', out = [];
   if (r.wind != null && t.wind != null) out.push([lvl(Math.abs(r.wind - t.wind), 3, 8), 'Vent ' + Math.round(r.wind) + ' km/h']);
   if (r.dir != null && t.dir != null) out.push([lvl(angDiff(r.dir, t.dir), 30, 70), cardinal(r.dir)]);
-  if (r.press != null && t.press != null) { const ar = r.pTrend == null ? '' : r.pTrend > 1 ? ' ↗' : r.pTrend < -1 ? ' ↘' : ' →', l1 = lvl(Math.abs(r.press - t.press), 3, 6), l2 = r.pTrend != null && t.pTrend != null ? lvl(Math.abs(r.pTrend - t.pTrend), 1.5, 3) : 'ok', W = { ok: 0, pr: 1, df: 2 }; out.push([W[l1] >= W[l2] ? l1 : l2, Math.round(r.press) + ' hPa' + ar]); }
+  if (r.press != null && t.press != null) { const ar = r.pTrend == null ? '' : r.pTrend > 1 ? ' en hausse' : r.pTrend < -1 ? ' en baisse' : ' stable', l1 = lvl(Math.abs(r.press - t.press), 3, 6), l2 = r.pTrend != null && t.pTrend != null ? lvl(Math.abs(r.pTrend - t.pTrend), 1.5, 3) : 'ok', W = { ok: 0, pr: 1, df: 2 }; out.push([W[l1] >= W[l2] ? l1 : l2, Math.round(r.press) + ' hPa' + ar]); }
   if (r.cloud != null && t.cloud != null) out.push([lvl(Math.abs(r.cloud - t.cloud), 20, 40), r.cloud < 30 ? 'dégagé' : r.cloud < 70 ? 'variable' : 'couvert']);
+  if (key && s.date) { const dd = Math.abs(doyOf(key) - doyOf(s.date)), dz = Math.min(dd, 365 - dd), mn = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'short' }).format(new Date(s.date + 'T12:00:00Z')); out.push([lvl(dz, 20, 45), 'Saison ' + mn]); }
   return out.map(([l, tx]) => '<span class="cchip"><i class="cd ' + l + '"></i>' + esc(tx) + '</span>').join('');
 }
 function simHtml(B, lbl) {
-  const pool0 = B.pool || [], minP = (S.params.simMin || 80) / 100, pool = pool0.filter(s => s.score >= minP);
+  const pool0 = B.pool || [], minP = (S.params.simMin || 70) / 100, pool = pool0.filter(s => s.score >= minP);
   if (!pool0.length) return '<span class="muted">Pas encore de prises archivées avec météo. Lancez l\'enrichissement dans Outils › Import Excel.</span>';
   if (!pool.length) return '<p class="muted nodays">Aucun jour passé comparable à ' + lbl + ' (ressemblance ≥ ' + Math.round(minP * 100) + ' %).</p>';
   const key = B.key, tp = S.params.tide, sp = SIMSP || fishPriority(key, B).first, clr = SPCLR[sp], zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
@@ -476,8 +496,8 @@ function simHtml(B, lbl) {
     const sr = parisParts(B.pk.sun.sunrise), ss = parisParts(B.pk.sun.sunset), xr = X(sr.h + sr.mi / 60), xs = X(ss.h + ss.mi / 60);
     if (w2) fr += '<rect x="' + X(w2.a) + '" y="6" width="' + (X(w2.b) - X(w2.a)) + '" height="40" rx="4" fill="' + clr + '" opacity="0.13"/>';
     fr += '<line x1="10" y1="46" x2="330" y2="46" stroke="var(--line)"/><line x1="' + xr + '" y1="6" x2="' + xr + '" y2="46" stroke="var(--gold)" stroke-dasharray="3 3"/><line x1="' + xs + '" y1="6" x2="' + xs + '" y2="46" stroke="var(--muted)" stroke-dasharray="3 3"/>';
-    Object.keys(cnt).forEach(k => { const hgt = 6 + 30 * cnt[k] / mx; fr += '<rect x="' + (X(+k) + 3) + '" y="' + (46 - hgt) + '" width="13" height="' + hgt + '" rx="2" fill="' + clr + '"/><text x="' + (X(+k) + 9.5) + '" y="' + (46 - hgt - 2) + '" text-anchor="middle" font-size="9" fill="var(--text)">' + cnt[k] + '</text>'; });
-    [6, 9, 12, 15, 18, 21].forEach(h => { fr += '<text x="' + X(h) + '" y="59" text-anchor="middle" font-size="10" fill="var(--muted)">' + h + ' h</text>'; });
+    Object.keys(cnt).forEach(k => { const hgt = 6 + 30 * cnt[k] / mx; fr += '<rect x="' + (X(+k) + 3) + '" y="' + (46 - hgt) + '" width="13" height="' + hgt + '" rx="2" fill="' + clr + '"/><text x="' + (X(+k) + 9.5) + '" y="' + (46 - hgt - 2) + '" text-anchor="middle" font-size="12" fill="var(--text)">' + cnt[k] + '</text>'; });
+    [6, 9, 12, 15, 18, 21].forEach(h => { fr += '<text x="' + X(h) + '" y="59" text-anchor="middle" font-size="12" fill="var(--muted)">' + h + ' h</text>'; });
     fr = '<svg viewBox="0 0 340 62" width="100%" role="img" aria-label="Heures des prises dans les jours proches : trait doré lever du soleil, trait gris coucher du soleil">' + fr + '</svg><div class="ps">Prises par heure · trait doré : lever · trait gris : coucher</div>';
   }
   // ---- cartes
@@ -485,22 +505,24 @@ function simHtml(B, lbl) {
   const cards = cardsSrc.map(s => {
     const v = simVerdict(s.cs), pct = Math.round(s.score * 100), k = s.cs.length, other = s.catches.length - k;
     const nm = sp === 'Loup' ? ['loup', 'loups', 'pris', 'pris'] : ['daurade', 'daurades', 'prise', 'prises'], res = k ? '<span class="rchip" style="--rc:' + clr + '">' + ico('fish', 20) + ' <b>' + k + '</b> ' + (k > 1 ? nm[1] : nm[0]) + ' ' + (k > 1 ? nm[3] : nm[2]) + '</span>' : '<span class="rchip none"><span class="fx no">' + ico('fish', 20) + '</span> Pas de ' + nm[0] + '</span>';
-    const det = k ? s.cs.map(c => { const cu = catchCurrent(c, tp); return '<div>' + esc(c.species) + ' ' + c.size + ' cm' + (c.hhmm ? ' · ' + esc(c.hhmm) : '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(STRATA_LBL[c.strata] || c.strata) : '') + (c.bait && c.bait.length ? ' · ' + esc(c.bait.join(' + ')) : '') + (cu ? ' · courant ' + cu[0] + (cu[1] ? '' : ' (estimé)') : '') + '</div>'; }).join('') : 'Aucune prise de ' + (sp === 'Loup' ? 'loup' : 'daurade') + ' ce jour-là' + (other ? ' (' + other + ' autre' + (other > 1 ? 's' : '') + ' poisson' + (other > 1 ? 's' : '') + ').' : '.');
-    return '<details class="sim ' + v.c + (pct < 40 ? ' faint' : '') + '"><summary><div class="simhead"><span class="simdate">' + midD.format(new Date(s.date + 'T12:00:00Z')) + '</span><span class="simpct">' + pct + ' %</span></div><div class="simbar"><i style="width:' + pct + '%"></i></div><div class="rrow">' + res + '</div><div class="crow">' + simChips(s) + '</div></summary><div class="simdet">' + det + '</div></details>';
+    const det = k ? s.cs.map(c => { const cu = catchCurrent(c, tp); return '<div>' + esc(c.species) + ' ' + c.size + ' cm' + (c.hhmm ? ' · ' + esc(c.hhmm) : '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(STRATA_LBL[c.strata] || c.strata) : '') + (c.lureModel ? ' · ' + esc(c.lureModel) : '') + (c.lureColor ? ' ' + esc(c.lureColor) : '') + (c.depthM != null ? ' · prof. ' + String(c.depthM).replace('.', ',') + ' m' : '') + (c.bait && c.bait.length ? ' · ' + esc(c.bait.join(' + ')) : '') + (cu ? ' · courant ' + cu[0] + (cu[1] ? '' : ' (estimé)') : '') + '</div>'; }).join('') : 'Aucune prise de ' + (sp === 'Loup' ? 'loup' : 'daurade') + ' ce jour-là' + (other ? ' (' + other + ' autre' + (other > 1 ? 's' : '') + ' poisson' + (other > 1 ? 's' : '') + ').' : '.');
+    return '<details class="sim ' + v.c + (pct < 40 ? ' faint' : '') + '"><summary><div class="simhead"><span class="simdate">' + midD.format(new Date(s.date + 'T12:00:00Z')) + '</span><span class="simpct">' + pct + ' %</span></div><div class="simbar"><i style="width:' + pct + '%"></i></div><div class="rrow">' + res + '</div><div class="crow">' + simChips(s, key) + '</div></summary><div class="simdet">' + det + '</div></details>';
   }).join('');
   const more = mine.filter(s => !s.blank).length > 5 ? '<button type="button" class="btn ghost small" id="simMore">' + (SIMMORE ? 'Voir moins' : 'Voir plus de jours') + '</button>' : '';
   // ---- bredouilles (dates seulement)
   const bl = mine.filter(s => s.blank && s.score >= 0.5), blTxt = bl.length ? '<div class="blankline">' + ico('ban', 16) + ' Bredouilles (' + bl.length + ') : ' + bl.slice(0, 2).map(s => shortD.format(new Date(s.date + 'T12:00:00Z'))).join(' · ') + (bl.length > 2 ? ' +' + (bl.length - 2) : '') + '</div>' : '';
-  return '<div class="simseg" role="group" aria-label="Espèce">' + seg + '</div><div class="simtop"><span class="simsum">' + sum + '</span><span class="cchip conf"><i class="cd ' + conf[1] + '"></i>Fiabilité ' + conf[0] + '</span></div>' +
+  const bt = backtest(S.catches, sp), nm1 = sp === 'Loup' ? 'du loup' : 'de la daurade', pc = x => Math.round(100 * x);
+  const rel = bt.hi.n >= 8 && bt.lo.n >= 8 ? '<p class="simrel"><b>Fiabilité mesurée sur vos ' + bt.n + ' sorties passées</b> (jours voisins écartés) : quand au moins 6 jours jumeaux sur 10 avaient donné ' + nm1 + ', vous en avez pris <b>' + pc(bt.hi.y / bt.hi.n) + ' %</b> du temps (' + bt.hi.n + ' sorties) ; quand 3 sur 10 ou moins, <b>' + pc(bt.lo.y / bt.lo.n) + ' %</b> (' + bt.lo.n + ' sorties) ; en moyenne ' + pc(bt.base) + ' %.' + (S.blanks.length < 30 ? ' Vos sorties sans prise sont peu notées, ce qui gonfle ces chiffres.' : '') + '</p>' : '<p class="simrel muted">Pas assez de sorties passées avec météo pour mesurer la fiabilité.</p>';
+  return '<div class="simseg" role="group" aria-label="Espèce">' + seg + '</div><div class="simtop"><span class="simsum">' + sum + '</span><span class="cchip conf"><i class="cd ' + conf[1] + '"></i>Fiabilité ' + conf[0] + '</span></div>' + rel +
     (plan ? plan + fr + '</div>' : '') + cards + more + blTxt +
-    '<p class="muted simlegend">Bande verte : belle pêche (3–4 ★) · orange : moyenne · rouge : mauvaise. Points : <i class="cd ok"></i> pareil que ' + lbl + ' <i class="cd pr"></i> proche <i class="cd df"></i> différent. Seuil de ressemblance : ' + Math.round(minP * 100) + ' % (réglable dans Outils › Réglages).</p>';
+    '<p class="muted simlegend">Bande verte : belle pêche (3–4 étoiles) · orange : moyenne · rouge : mauvaise. Points : <i class="cd ok"></i> pareil que ' + lbl + ' <i class="cd pr"></i> proche <i class="cd df"></i> différent. Seuil de ressemblance : ' + Math.round(minP * 100) + ' % (réglable dans Outils › Réglages). La saison pèse lourd dans les résultats : sur vos données, le loup se prend surtout d\'août à décembre et la daurade d\'avril à juillet. La météo et la lune affinent, elles ne décident pas.</p>';
 }
 const SPCLR = { Loup: 'var(--accent)', Daurade: 'var(--gold)' };
 function seasonHtml(key) {
   const m = +key.split('-')[1], dau = S.catches.filter(c => c.species === 'Daurade' && +c.date.split('-')[1] >= 1 && +c.date.split('-')[1] <= 3).length;
-  const loup = (m === 12 || m <= 3) ? '<b>Loup</b> : période de reproduction en Méditerranée (décembre → mars). Les poissons reproducteurs sont plus vulnérables : pensez à la remise à l\'eau des gros sujets.' : '<b>Loup</b> : hors période de reproduction (prochaine : décembre → mars).';
-  const dor = m >= 4 && m <= 9 ? '<b>Daurade</b> : présente dans les lagunes et les zones côtières pour se nourrir (avril → septembre).' : m >= 10 ? '<b>Daurade</b> : migration automnale des lagunes vers la mer pour se reproduire (octobre → décembre) : peu présente dans l\'étang.' : '<b>Daurade</b> : saison creuse en lagune' + (dau ? ' (votre historique : ' + dau + ' daurade' + (dau > 1 ? 's' : '') + ' de janvier à mars).' : ' (aucune prise de janvier à mars dans votre historique).');
-  return '<p>🐟 ' + loup + '</p><p>🐠 ' + dor + '</p><p class="muted">Sources : Ifremer / FAO (loup), Parc national des Calanques et Ifremer (daurade). Information, sans effet sur les calculs.</p>';
+  const loup = (m === 12 || m <= 3) ? '<b>Loup</b> : période de reproduction en Méditerranée (de décembre à mars). Les poissons reproducteurs sont plus vulnérables : pensez à la remise à l\'eau des gros sujets.' : '<b>Loup</b> : hors période de reproduction (prochaine : de décembre à mars).';
+  const dor = m >= 4 && m <= 9 ? '<b>Daurade</b> : présente dans les lagunes et les zones côtières pour se nourrir (d\'avril à septembre).' : m >= 10 ? '<b>Daurade</b> : migration automnale des lagunes vers la mer pour se reproduire (d\'octobre à décembre) : peu présente dans l\'étang.' : '<b>Daurade</b> : saison creuse en lagune' + (dau ? ' (votre historique : ' + dau + ' daurade' + (dau > 1 ? 's' : '') + ' de janvier à mars).' : ' (aucune prise de janvier à mars dans votre historique).');
+  return '<p>' + ico('fish', 18) + ' ' + loup + '</p><p>' + ico('fish', 18) + ' ' + dor + '</p><p class="muted">Sources : Ifremer / FAO (loup), Parc national des Calanques et Ifremer (daurade). Information, sans effet sur les calculs.</p>';
 }
 function waterHtml(key) {
   const le = (S.waterLog || []).slice(-1)[0], fresh = le && Date.now() - le.ts < 24 * 3600000, d0w = dayStartMs(key);
@@ -514,7 +536,7 @@ function moonHtml(mn) { return '<div class="wmc"><span class="ic">' + ico('moon'
 function tideNote(key, lbl) {
   const tp = S.params.tide, ci = tp.calibInfo;
   return tp.calibrated && ci ? '<p class="muted">Indice calibré sur ' + Math.round((ci.to - ci.from) / 86400000) + ' jours de mesures réelles (écart moyen ' + ci.rms.toFixed(1).replace('.', ',') + ' cm) pour ' + lbl + ' ' + fmtDateFr(key) + '.</p>'
-    : '<p class="warnline">⚠️ Indice NON calibré pour ' + lbl + ' ' + fmtDateFr(key) + ' : en Méditerranée la marée astronomique est très faible et la météo domine. Les heures d\'étale peuvent être décalées. Calibrage possible dans Outils › Réglages.</p>';
+    : '<p class="warnline">' + ico('alert', 18) + ' Indice non calibré pour ' + lbl + ' ' + fmtDateFr(key) + ' : en Méditerranée la marée astronomique est très faible et la météo domine. Les heures d\'étale peuvent être décalées. Calibrage possible dans Outils › Réglages.</p>';
 }
 
 /* ===== Grille visuelle de 6 cases (coup d'œil) ===== */
@@ -536,6 +558,28 @@ const IC = {
   ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>'
 };
 const ico = (k, s) => SVG(IC[k], s);
+Object.assign(IC, {
+  calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>',
+  play: '<path d="M8 5.5v13l10-6.5z"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  locate: '<circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
+  edit: '<path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 3L8 18.5z"/><path d="M14.5 6l3 3"/>',
+  tag: '<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8a1.5 1.5 0 0 1 0 2.1l-6.4 6.4a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.3"/>',
+  alert: '<path d="M12 4l9 15.5H3z"/><path d="M12 10v4.5M12 17.2v.1"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.5 9.7l5.9-.8z"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', chart: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  worm: '<path d="M4 16c2-6 4-6 6-2s4 4 6-1 3-5 4-4"/><circle cx="19.6" cy="9.8" r=".7"/>',
+  crab: '<ellipse cx="12" cy="13.5" rx="5.5" ry="4"/><path d="M6.5 11.5L3.5 7.5M3.5 7.5l2-.5M3.5 7.5l.3 2M17.5 11.5l3-4M20.5 7.5l-2-.5M20.5 7.5l-.3 2M8 17l-2 3M11 17.5l-.8 3M13 17.5l.8 3M16 17l2 3"/>',
+  sad: '<circle cx="12" cy="12" r="9"/><path d="M9 9.5v.5M15 9.5v.5M8.5 16c1-1.5 2.2-2 3.5-2s2.5.5 3.5 2"/>',
+  thumb: '<path d="M7 11v9H4v-9zM7 11l3.5-7a2 2 0 0 1 2.5 2.4L12.3 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7"/>',
+  wow: '<circle cx="12" cy="12" r="9"/><path d="M9 9.5v.5M15 9.5v.5M8 13.5c1 3 2.5 4 4 4s3-1 4-4z"/>',
+  arrowur: '<path d="M7 17L17 7M9 7h8v8"/>', arrowdr: '<path d="M7 7l10 10M17 9v8H9"/>', arrowr: '<path d="M5 12h14M13 6l6 6-6 6"/>'
+});
+const starsHtml = (n, max, sz) => { let h = ''; for (let i = 0; i < max; i++) h += '<span class="st ' + (i < n ? 'on' : 'off') + '">' + SVG(IC.star, sz || 14) + '</span>'; return '<span class="stars" role="img" aria-label="' + n + ' sur ' + max + '">' + h + '</span>'; };
+function refreshLureLists() { const cnt = k => { const m = {}; S.catches.forEach(c => { if (c[k]) m[c[k]] = (m[c[k]] || 0) + 1; }); return Object.keys(m).sort((a, b) => m[b] - m[a]).slice(0, 30); }; [['dlModels', 'lureModel'], ['dlColors', 'lureColor']].forEach(([id, k]) => { const d = document.getElementById(id); if (d) d.innerHTML = cnt(k).map(x => '<option value="' + esc(x) + '">').join(''); }); }
+function hydrateIcons(root) { (root || document).querySelectorAll('[data-ico]').forEach(e => { if (!e.querySelector('svg')) e.insertAdjacentHTML('afterbegin', ico(e.dataset.ico, +e.dataset.s || 18)); }); }
+
 const RAIN_STRONG = new Set([65, 67, 82, 75, 86]), RAIN_ANY = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82]);
 function fishPriority(key, B) {
   const m = +key.split('-')[1], pool = [], good = (B.sim || []).filter(x => x.score >= 0.4 && !x.blank);
@@ -551,7 +595,7 @@ function renderGrid(key, sfx, B, zs) {
   const tile = (cls, ic, main, sub, go, extra) => '<button type="button" class="bt ' + cls + '" data-go="' + go + '"><span class="ic">' + ic + '</span>' + main + (sub ? '<span class="bs">' + sub + '</span>' : '') + (extra || '') + '</button>';
   const f0 = v => v == null ? '—' : Math.round(v);
   // 1. vent + pression (7 h)
-  let t1; if (m7) { const sf = safety({ wind: m7.wind, gust: m7.gust }), lv = sf.kayak.level, tr = B.sum && B.sum.pressTrend != null ? (B.sum.pressTrend > 2 ? '↗' : B.sum.pressTrend < -2 ? '↘' : '→') : '';
+  let t1; if (m7) { const sf = safety({ wind: m7.wind, gust: m7.gust }), lv = sf.kayak.level, tr = B.sum && B.sum.pressTrend != null ? (B.sum.pressTrend > 2 ? ico('arrowur', 14) : B.sum.pressTrend < -2 ? ico('arrowdr', 14) : ico('arrowr', 14)) : '';
     t1 = tile(lv === 'red' ? 'r' : lv === 'orange' ? 'a' : 'g', ico('wind'), '<span class="bn"><span class="warr" style="transform:rotate(' + Math.round(((m7.dir || 0) + 180) % 360) + 'deg)">' + ico('up', 22) + '</span> ' + f0(m7.wind) + '</span>', 'km/h ' + (m7.dir != null ? cardinal(m7.dir) : '') + ' · raf. ' + f0(m7.gust) + '<br>' + f0(m7.press) + ' hPa ' + tr + ' · 7 h', 'wind'); } else t1 = tile('n', ico('wind'), '<span class="bn">—</span>', '', 'wind');
   // 2. température 7 h + ciel (rouge si orage / pluie forte, sinon bleu)
   const storm = win.some(r => STORM.has(r.code)), strong = win.some(r => RAIN_STRONG.has(r.code)), rain = win.some(r => RAIN_ANY.has(r.code)), cl = m7 && m7.cloud != null ? m7.cloud : null;
@@ -559,12 +603,13 @@ function renderGrid(key, sfx, B, zs) {
   const t2 = tile(sky[2], sky[0], '<span class="bn">' + (m7 && m7.temp != null ? Math.round(m7.temp) + ' °C' : '—') + '</span>', sky[1] + ' · 7 h', 'sky');
   // 3. marée (sans code couleur)
   const ser = B.tt.series || [], lo = ser.length ? ser.reduce((a, b) => b.v < a.v ? b : a) : null, hi = ser.length ? ser.reduce((a, b) => b.v > a.v ? b : a) : null;
-  const t3 = tile('n', ico('wave'), '<span class="tl"><span>' + ico('down', 18) + ' ' + (lo ? fmtTime(lo.t) : '—') + '</span><span>' + ico('up', 18) + ' ' + (hi ? fmtTime(hi.t) : '—') + '</span></span>', S.params.tide.calibrated ? 'basse · haute' : 'basse · haute (indice)', 'tide');
+  const exs = (B.tt.extrema || []).slice(0, 4);
+  const t3 = tile('n', ico('wave'), exs.length ? '<span class="tl tl4">' + exs.map(e => '<span>' + ico(e.type === 'high' ? 'up' : 'down', 16) + ' ' + fmtTime(e.t) + '</span>').join('') + '</span>' : '<span class="bn">—</span>', exs.length ? (S.params.tide.calibrated ? 'extrêmes du jour' : 'extrêmes du jour (indice)') : '', 'tide');
   // 4. zones : top 3 (noms exacts), hors zones interdites
   const sf = B.saf; let t4;
   const top = S.zones.filter(z => zs && zs.stars[z.id]).filter(z => { const rule = ({ violet: 'ponton', turquoise: 'vidourle', 'bleu-mer': 'espiguette' })[z.id] || 'kayak'; return !(sf && sf[rule] && sf[rule].level === 'red'); }).sort((a, b) => zs.stars[b.id] - zs.stars[a.id]).slice(0, 3);
-  if (top.length) t4 = tile(zs.stars[top[0].id] >= 4 ? 'g' : 'a', ico('pin'), '<span class="zl">' + top.map((z, i) => '<span><i style="background:' + esc(z.color) + '"></i>' + (i + 1) + '. ' + esc(z.name) + ' <small>' + '★'.repeat(zs.stars[z.id]) + '</small></span>').join('') + '</span>', '', 'zones');
-  else if (zs && S.zones.some(z => zs.stars[z.id])) t4 = tile('r', ico('ban'), '<span class="bn" style="font-size:16px">Zones déconseillées</span>', 'orage ou rafales', 'zones');
+  if (top.length) t4 = tile(zs.stars[top[0].id] >= 4 ? 'g' : 'a', ico('pin'), '<span class="zl">' + top.map((z, i) => '<span><i style="background:' + esc(z.color) + '"></i>' + (i + 1) + '. ' + esc(z.name) + ' ' + starsHtml(zs.stars[z.id], 5, 12) + ' <small>' + ((zs.days || {})[z.id] || 0) + ' j</small></span>').join('') + '</span>', '', 'zones');
+  else if (zs && S.zones.some(z => zs.stars[z.id])) t4 = tile('r', ico('ban'), '<span class="bn" style="font-size:16px">Zones déconseillées</span>', 'orage, rafales ou houle', 'zones');
   else t4 = tile('n', ico('pin'), '<span class="bn" style="font-size:16px">Pas assez de prises</span>', 'dans les zones', 'zones');
   // 5. type de pêche
   let t5; if (sf) { const lv = sf.kayak.level; t5 = lv === 'red' ? tile('a', ico('walker'), '<span class="bn" style="font-size:18px">À pied</span>', 'embarcation interdite', 'fiche') : tile(lv === 'orange' ? 'a' : 'g', ico('kayak'), '<span class="bn" style="font-size:18px">En embarcation</span>', lv === 'orange' ? 'prudence' : 'ou à pied', 'fiche'); } else t5 = tile('n', ico('walker'), '<span class="bn">—</span>', '', 'fiche');
@@ -576,9 +621,9 @@ function renderDay(key, sfx, lbl, today) {
   const q = id => $('#' + id + sfx), h = parisParts(Date.now()).h, from = today ? Math.min(Math.max(h, 5), 20) : null, B = buildBriefing(key, from);
   q('tideChart').className = ''; q('tideChart').innerHTML = tideSvg(B.tt) + tideNote(key, lbl);
   const k = B.tt.keys, f = t => t ? fmtTime(t) : '—';
-  q('tideTimes').innerHTML = k ? '<li>Début montée : <b>' + f(k.debutMontee) + '</b></li><li>Fin montée : <b>' + f(k.finMontee) + '</b></li><li>Début baisse : <b>' + f(k.debutBaisse) + '</b></li><li>Marée basse : <b>' + f(k.basse) + '</b></li>' + (today ? '<li>Courant du Grau maintenant : <b>' + esc(B.cur.sens) + ', ' + B.cur.force + '</b></li>' : '') : '<li>Pas assez de variation estimée ce jour.</li>';
+  q('tideTimes').innerHTML = today && B.cur ? '<li>Courant du Grau maintenant : <b>' + esc(B.cur.sens) + ', ' + B.cur.force + '</b></li>' : '';
   const mn = B.moon; q('moonBox').className = ''; q('moonBox').innerHTML = moonHtml(mn);
-  q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.map(p => '<li>' + (p.major ? '⭐ ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">Lever ' + fmtTime(B.pk.sun.sunrise) + ' · coucher ' + fmtTime(B.pk.sun.sunset) + '. ⭐ = aube/crépuscule + changement de courant.</p>';
+  q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.map(p => '<li>' + (p.major ? '<span class="pkstar">' + SVG(IC.star, 14) + '</span> ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">Lever ' + fmtTime(B.pk.sun.sunrise) + ' · coucher ' + fmtTime(B.pk.sun.sunset) + '. L\'étoile marque l\'aube ou le crépuscule combiné à un changement de courant.</p>';
   const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B, lbl);
   if (q('waterBox')) { q('waterBox').className = ''; q('waterBox').innerHTML = waterHtml(key); }
   renderGrid(key, sfx, B, window.CP && CP.zoneScores ? CP.zoneScores(key) : null);
@@ -589,7 +634,7 @@ const longDate = key => fmtLong.format(new Date(key + 'T12:00:00Z'));
 function renderBriefing() {
   if (!$('#tideChart')) return; const key = tomorrowKey(), k0 = dateKey(Date.now()), B = renderDay(key, '', 'demain', false), B0 = renderDay(k0, 'T', "aujourd'hui", true);
   { const sb = $('#seasonBoxO'); if (sb) { sb.className = ''; sb.innerHTML = seasonHtml(k0); $('#seasonDate').textContent = 'Informations pour ' + longDate(k0) + '. Sans effet sur les calculs.'; } }
-  const srcTxt = '<br><small>Météo : ' + esc(S.forecastSrc || 'modèle Open-Meteo') + '</small>'; $('#banTomorrow').innerHTML = '📅 PRÉVISIONS DE DEMAIN : ' + longDate(key) + srcTxt; $('#banToday').innerHTML = "☀️ CONDITIONS D'AUJOURD'HUI : " + longDate(k0) + ' (mis à jour ' + fmtTime(Date.now()) + ')' + srcTxt;
+  const srcTxt = '<br><small>Météo : ' + esc(S.forecastSrc || 'modèle Open-Meteo') + '</small>'; $('#banTomorrow').innerHTML = ico('calendar', 20) + ' Prévisions de demain : ' + longDate(key) + srcTxt; $('#banToday').innerHTML = ico('sun', 20) + " Conditions d'aujourd'hui : " + longDate(k0) + ' (mis à jour ' + fmtTime(Date.now()) + ')' + srcTxt;
   const tb = $('#todayBody'); tb.className = '';
   tb.innerHTML = B0.hasMeteo ? ficheHtml({ key: k0, title: "Conditions d'aujourd'hui, " + longDate(k0), range: 'de ' + B0.from + 'h à 21h', sum: B0.sum, saf: B0.saf, keys: B0.tt.keys, moon: B0.moon, strata: B0.strata }) : '<p class="muted">Pas de météo en mémoire. Connectez-vous une fois pour récupérer les prévisions.</p>';
   const st = $('#fiche-status'); const pinned = S.fiche && S.fiche.key === key;
@@ -599,7 +644,7 @@ function renderBriefing() {
 }
 function ficheHtml(F) {
   if (!F) return ''; const sf = F.saf, row = (n, o) => o ? '<li>' + dot(o.level) + '<b>' + n + '</b> : ' + esc(o.text) + '</li>' : '';
-  return '<div class="fiche"><h3>' + esc(F.title || ('Fiche de demain, ' + fmtDateFr(F.key))) + '</h3><p class="muted">Prévisions ' + (F.range || 'de 5h à 21h') + '</p>' + (F.sum ? '<p>Vent ' + Math.round(F.sum.wind) + ' km/h (rafales ' + Math.round(F.sum.gust) + ') du ' + cardinal(F.sum.dir) + ' · pression ' + Math.round(F.sum.press) + ' hPa' + (F.sum.pressTrend != null ? ' (' + (F.sum.pressTrend >= 0 ? '+' : '') + F.sum.pressTrend.toFixed(1) + ')' : '') + (F.sum.storm ? ' · ⚠️ orage' : '') + '</p>' : '<p class="muted">Pas de météo disponible.</p>') +
+  return '<div class="fiche"><h3>' + esc(F.title || ('Fiche de demain, ' + fmtDateFr(F.key))) + '</h3><p class="muted">Prévisions ' + (F.range || 'de 5h à 21h') + '</p>' + (F.sum ? '<p>Vent ' + Math.round(F.sum.wind) + ' km/h (rafales ' + Math.round(F.sum.gust) + ') du ' + cardinal(F.sum.dir) + ' · pression ' + Math.round(F.sum.press) + ' hPa' + (F.sum.pressTrend != null ? ' (' + (F.sum.pressTrend >= 0 ? '+' : '') + F.sum.pressTrend.toFixed(1) + ')' : '') + (F.sum.storm ? ' · orage prévu' : '') + '</p>' : '<p class="muted">Pas de météo disponible.</p>') +
     (sf ? '<ul class="kv">' + row('Kayak / annexe', sf.kayak) + row("Plage de l'Espiguette", sf.espiguette) + row('Ponton Grégau', sf.ponton) + row('Canal du Vidourle', sf.vidourle) + '</ul>' : '') +
     (F.keys ? '<p>Marée (indice) : montée dès <b>' + (F.keys.debutMontee ? fmtTime(F.keys.debutMontee) : '—') + '</b>, haute <b>' + fmtTime(F.keys.finMontee) + '</b>, basse <b>' + (F.keys.basse ? fmtTime(F.keys.basse) : '—') + '</b>.</p>' : '') +
     '<p>' + esc(F.moon.name) + ' (' + F.moon.illum + ' %), ' + esc(F.moon.tide) + '</p>' + (F.strata ? '<p>Leurre à loup conseillé : <b>' + esc(F.strata.label) + '</b> (' + esc(F.strata.basis) + ').</p>' : '') +
@@ -645,7 +690,7 @@ function renderSession() {
   const a = S.active; $('#btnEnd').hidden = !a; $('#btnStartKayak').hidden = !!a; $('#btnStartFoot').hidden = !!a;
   $('#chrono').textContent = a ? fmtChrono(Date.now() - a.start) : '00:00:00';
   $('#distKm').textContent = (a ? a.dist : 0).toFixed(2).replace('.', ','); $('#distSteps').textContent = a ? Math.round(a.dist * 1320) : 0;
-  $('#sessStars').textContent = starString(a ? sessionStars(sessionCatches(), S.params) : 0);
+  $('#sessStars').innerHTML = starsHtml(a ? sessionStars(sessionCatches(), S.params) : 0, 4, 18);
 }
 function startWatch() {
   if (!navigator.geolocation || S.watch != null) return; let n = 0;
@@ -659,7 +704,7 @@ function stopWatch() { if (S.watch != null && navigator.geolocation) navigator.g
 async function startSession(mode) {
   S.active = { id: Date.now(), start: Date.now(), mode, dist: 0, touches: 0, blank: false }; await db.cfgSet('activeSession', S.active);
   startWatch(); tickStart(); renderSession(); const pre = $('#sessSummary'); if (pre) pre.innerHTML = '';
-  if (mode === 'kayak' && S.forecast) { const B = buildBriefing(dateKey(Date.now())); if (B.saf && B.saf.kayak.level === 'red') toast('⚠️ ' + B.saf.kayak.text); }
+  if (mode === 'kayak' && S.forecast) { const B = buildBriefing(dateKey(Date.now())); if (B.saf && B.saf.kayak.level === 'red') toast('Sécurité : ' + B.saf.kayak.text); }
 }
 function tickStart() { clearInterval(S.timer); S.timer = setInterval(renderSession, 1000); }
 function curWater(ts, maxH) { const L = (S.waterLog || []).filter(w => w.ts <= ts + 3600000 && ts - w.ts <= (maxH || 8) * 3600000); return L.length ? L[L.length - 1].v : null; }
@@ -677,14 +722,14 @@ async function endSession() {
   S.active = null; await db.cfgSet('activeSession', null);
   let box = $('#sessSummary'); if (!box) { box = document.createElement('div'); box.id = 'sessSummary'; box.className = 'card'; $('#tab-session').insertBefore(box, $('#tab-session .card:nth-of-type(2)')); }
   const f = (v, u) => v == null ? '<span class="muted">non calculé</span>' : v.toFixed(2).replace('.', ',') + ' ' + u;
-  box.innerHTML = '<h2>Bilan de session ' + starString(stars) + '</h2><ul class="kv"><li>Durée : ' + c.minutes + ' min · ' + c.km.toFixed(2).replace('.', ',') + ' km</li><li>Prises maillées : <b>' + c.perSortie + '</b></li><li>Par heure : ' + f(c.perHour, '/ h') + (c.minutes < 15 ? ' <small class="muted">(durée &lt; 15 min)</small>' : '') + '</li><li>Par km : ' + f(c.perKm, '/ km') + '</li></ul>';
+  box.innerHTML = '<h2>Bilan de session ' + starsHtml(stars, 4, 18) + '</h2><ul class="kv"><li>Durée : ' + c.minutes + ' min · ' + c.km.toFixed(2).replace('.', ',') + ' km</li><li>Prises maillées : <b>' + c.perSortie + '</b></li><li>Par heure : ' + f(c.perHour, '/ h') + (c.minutes < 15 ? ' <small class="muted">(durée &lt; 15 min)</small>' : '') + '</li><li>Par km : ' + f(c.perKm, '/ km') + '</li></ul>';
   renderSession(); toast('Session terminée : ' + starString(stars));
 }
 
 /* ---- Prises ---- */
 function readForm() {
   const v = id => $('#' + id).value, num = id => { const x = parseFloat(String(v(id)).replace(',', '.')); return isFinite(x) ? x : null; };
-  return { species: v('fSpecies'), size: num('fSize'), weight: num('fWeight'), zoneId: v('fZone'), strata: v('fSpecies') === 'Loup' ? v('fStrata') : '', bait: v('fSpecies') === 'Daurade' ? [...document.querySelectorAll('.fBait:checked')].map(x => x.value) : [], water: num('fWater') != null ? num('fWater') : curWater(Date.now()), wpt: v('fWpt').trim(), current: v('fCurrent'), notes: v('fNotes').trim() };
+  return { species: v('fSpecies'), size: num('fSize'), weight: num('fWeight'), zoneId: v('fZone'), strata: v('fSpecies') === 'Loup' ? v('fStrata') : '', lureModel: v('fSpecies') === 'Loup' ? v('fLureModel').trim() : '', lureColor: v('fSpecies') === 'Loup' ? v('fLureColor').trim() : '', depthM: v('fSpecies') === 'Loup' ? num('fDepth') : null, bait: v('fSpecies') === 'Daurade' ? [...document.querySelectorAll('.fBait:checked')].map(x => x.value) : [], water: num('fWater') != null ? num('fWater') : curWater(Date.now()), wpt: v('fWpt').trim(), current: v('fCurrent'), notes: v('fNotes').trim() };
 }
 async function addCatch(f, opts) {
   opts = opts || {}; const now = opts.ts || Date.now(), date = opts.date || dateKey(now), hhmm = opts.hhmm || (pad(parisParts(now).h) + ':' + pad(parisParts(now).mi));
@@ -694,15 +739,15 @@ async function addCatch(f, opts) {
   if (!zone && opts.gps !== false) { const pos = await getPosition(); if (pos) { lat = pos.lat; lon = pos.lon; const r = assignZone(pos, S.zones); if (r) { zone = r.zone.id; zoneNote = r.confirm ? 'à confirmer (' + r.dist + ' m)' : ''; } } }
   const wp = weightParams(); let weight = f.weight, weightEst = false;
   if (!(weight > 0)) { const e = estWeightKg(f.species, f.size, wp); if (e != null) { weight = +e.toFixed(3); weightEst = true; } else weight = null; }
-  const meteo = meteoAt(S.forecast, ts), sea = seaAt(S.marine, ts), rec = { sea, ts, date, hhmm, species: f.species, size: f.size, weight, weightEst, zone, zoneNote, strata: f.strata || '', bait: f.bait || [], water: f.water, wpt: f.wpt || '', current: f.current || '', notes: f.notes || '',
+  const meteo = meteoAt(S.forecast, ts), sea = seaAt(S.marine, ts), rec = { sea, ts, date, hhmm, species: f.species, size: f.size, weight, weightEst, zone, zoneNote, strata: f.strata || '', lureModel: f.lureModel || '', lureColor: f.lureColor || '', depthM: f.depthM != null ? f.depthM : null, bait: f.bait || [], water: f.water, wpt: f.wpt || '', current: f.current || '', notes: f.notes || '',
     sessionId: S.active ? S.active.id : null, meteo: meteo || null, moonAge: moonInfo(ts).age, lat, lon, photoId: (root.CP && root.CP.takePhoto) ? root.CP.takePhoto() : null };
   rec.id = await db.put('prises', rec); if (gpsLater) getPosition().then(async pos => { if (!pos) return; rec.lat = pos.lat; rec.lon = pos.lon; rec.gpsAcc = Math.round(pos.acc || 0); await db.put('prises', rec); document.dispatchEvent(new CustomEvent('cp:catches')); }).catch(() => {}); S.catches.unshift(rec); S.catches.sort((a, b) => b.ts - a.ts); S.cal = calibrateWeights(S.catches);
-  const n = (await db.cfgGet('unsaved', 0)) + 1; await db.cfgSet('unsaved', n); if (n >= 5) toast('💾 ' + n + ' prises non sauvegardées : Outils › Réglages › Sauvegarde');
+  const n = (await db.cfgGet('unsaved', 0)) + 1; await db.cfgSet('unsaved', n); if (n >= 5) toast(n + ' prises non sauvegardées : Outils › Réglages › Sauvegarde');
   document.dispatchEvent(new CustomEvent('cp:catches')); return rec;
 }
 async function saveCatch() {
   const f = readForm(); if (!(f.size > 0)) { toast('Indiquez la taille (cm).'); return; }
-  const rec = await addCatch(f); ['fSize', 'fWeight', 'fWpt', 'fNotes', 'fWater'].forEach(i => $('#' + i).value = ''); $('#fCurrent').value = ''; document.querySelectorAll('.fBait').forEach(x => x.checked = false);
+  const rec = await addCatch(f); ['fSize', 'fWeight', 'fWpt', 'fNotes', 'fWater', 'fLureModel', 'fLureColor', 'fDepth'].forEach(i => $('#' + i).value = ''); $('#fCurrent').value = ''; document.querySelectorAll('.fBait').forEach(x => x.checked = false);
   const cat = category(rec.species, rec.size, S.params); toast(rec.species + ' ' + rec.size + ' cm · ' + cat + (rec.zoneNote ? ' · zone ' + rec.zoneNote : '')); renderAll();
 }
 const MOIS = ['', 'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
@@ -912,7 +957,7 @@ function bind() {
   const wInfo = () => { const L = S.waterLog || [], l = L[L.length - 1]; $('#sessWaterInfo').textContent = l ? 'Dernière mesure : ' + String(l.v).replace('.', ',') + ' °C à ' + fmtTime(l.ts) + ' (' + fmtDateFr(dateKey(l.ts)) + '). Elle est reprise automatiquement dans vos prises et vos sorties sans prise.' : 'Aucune mesure notée.'; };
   const noteWater = async () => { const x = parseFloat(String($('#sessWater').value).replace(',', '.')); if (!isFinite(x) || x < 0 || x > 35) return toast('Entrez une température entre 0 et 35 °C.'); const ts = Date.now(); S.waterLog = (S.waterLog || []).concat([{ ts, v: x }]).slice(-500); await db.cfgSet('waterLog', S.waterLog); if (S.active) { S.active.water = x; await db.cfgSet('activeSession', S.active); } $('#sessWater').value = ''; wInfo(); renderBriefing(); toast('Eau notée : ' + String(x).replace('.', ',') + ' °C'); };
   $('#btnWaterSave').addEventListener('click', noteWater); $('#sessWater').addEventListener('keydown', e => { if (e.key === 'Enter') noteWater(); }); wInfo();
-  $('#btnBlank').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.blank = true; await db.cfgSet('activeSession', S.active); toast('Bredouille notée (0 ★ si aucune prise).'); });
+  $('#btnBlank').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.blank = true; await db.cfgSet('activeSession', S.active); toast('Bredouille notée (0 étoile si aucune prise).'); });
   $('#btnTouch').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.touches++; await db.cfgSet('activeSession', S.active); toast('Touche n° ' + S.active.touches); });
   $('#btnGenFiche').addEventListener('click', () => generateFiche()); $('#btnRefreshToday').addEventListener('click', async () => { await refreshForecast(true); renderBriefing(); toast('Conditions du jour actualisées.'); });
   $('#btnShareFiche').addEventListener('click', async () => { if (!S.fiche) return toast("Générez d'abord la fiche."); const t = ficheText(S.fiche); try { if (navigator.share) await navigator.share({ title: 'Fiche pêche', text: t }); else { await navigator.clipboard.writeText(t); toast('Fiche copiée.'); } } catch (e) {} });
@@ -920,7 +965,7 @@ function bind() {
   initJournalNav();
   $('#journalList').addEventListener('click', async e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirm('Supprimer cette prise ?')) return; const id = +b.dataset.del; await db.del('prises', id); S.catches = S.catches.filter(c => c.id !== id); renderAll(); });
   [['#setBigLoup', 'loup', 45], ['#setBigDaurade', 'daurade', 30]].forEach(([id, k, d]) => $(id).addEventListener('change', async e => { const v = Math.round(+e.target.value); S.params.big = Object.assign({}, S.params.big, { [k]: v >= 20 && v <= 120 ? v : d }); e.target.value = S.params.big[k]; await db.cfgSet('params', S.params); renderAll(); }));
-  $('#setSimMin').addEventListener('change', async e => { const v = Math.round(+e.target.value); S.params.simMin = v >= 50 && v <= 95 ? v : 80; e.target.value = S.params.simMin; await db.cfgSet('params', S.params); renderAll(); });
+  $('#setSimMin').addEventListener('change', async e => { const v = Math.round(+e.target.value); S.params.simMin = v >= 50 && v <= 95 ? v : 70; e.target.value = S.params.simMin; await db.cfgSet('params', S.params); renderAll(); });
   $('#setMailleLoup').addEventListener('change', async e => { S.params.maille.loup = +e.target.value || 30; await db.cfgSet('params', S.params); renderAll(); });
   $('#setMailleDaurade').addEventListener('change', async e => { S.params.maille.daurade = +e.target.value || 23; await db.cfgSet('params', S.params); renderAll(); });
   $('#btnIcs').addEventListener('click', () => { const url = location.origin + location.pathname + '?briefing=demain', blob = new Blob([buildIcs(url)], { type: 'text/calendar' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'fiche-peche-17h.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
@@ -941,11 +986,11 @@ async function init() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   ['theme', 'name', 'logo'].forEach(async k => { try { const v = localStorage.getItem('cp:' + k); if (v != null && (await db.cfgGet(k, null)) == null) await db.cfgSet(k, v); } catch (e) {} });   // copie du thème/nom/logo vers IndexedDB
   await loadState(); S.fiche = await db.cfgGet('fiche', null);
-  $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade; $('#setSimMin').value = S.params.simMin || 80; $('#setBigLoup').value = (S.params.big || {}).loup || 45; $('#setBigDaurade').value = (S.params.big || {}).daurade || 30;
+  $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade; $('#setSimMin').value = S.params.simMin || 70; $('#setBigLoup').value = (S.params.big || {}).loup || 45; $('#setBigDaurade').value = (S.params.big || {}).daurade || 30;
   bind(); buildSettings(); buildImportCard(); renderAll();
   if (S.active) { startWatch(); tickStart(); }
-  refreshForecast().then(renderBriefing); toast('Carnet prêt ✓');
-  root.CP = root.CP || {}; Object.assign(root.CP, { ico, addBlank, curWater, db, core: Core, state: S, addCatch, renderAll, importPrises, enrich, enrichSay, enrichPending, getPosition, targetDay, buildBriefing, ready: true,
+  hydrateIcons(); refreshLureLists(); document.addEventListener('cp:catches', refreshLureLists); refreshForecast().then(renderBriefing); toast('Carnet prêt');
+  root.CP = root.CP || {}; Object.assign(root.CP, { ico, starsHtml, hydrateIcons, refreshLureLists, addBlank, curWater, db, core: Core, state: S, addCatch, renderAll, importPrises, enrich, enrichSay, enrichPending, getPosition, targetDay, buildBriefing, ready: true,
     reload: async () => { await loadState(); renderAll(); },
     saveZones: async z => { S.zones = z; await db.cfgSet('zones', z); renderAll(); },
     saveCatch: async c => { await db.put('prises', c); },

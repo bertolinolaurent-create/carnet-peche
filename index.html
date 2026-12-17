@@ -9,23 +9,23 @@
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=35">
+<link rel="stylesheet" href="style.css?v=36">
 </head>
 <body>
 
 <header class="topbar">
   <img id="logo" class="logo" src="icon.svg?v=2" alt="Logo">
   <h1 id="appName" class="app-name">Carnet de pêche</h1>
-  <button id="themeBtn" class="icon-btn" aria-label="Basculer Jour / Nuit">☀️</button>
+  <button id="themeBtn" class="icon-btn" aria-label="Basculer thème clair / sombre"></button>
 </header>
 
 <main id="views">
 
   <!-- 1. BRIEFING -->
   <section id="tab-briefing" class="view active">
-    <nav class="subtabs" data-group="briefing"><button class="active" data-sub="demain">📅 Demain</button><button data-sub="today">☀️ Aujourd'hui</button></nav>
+    <nav class="subtabs" data-group="briefing"><button class="active" data-sub="demain"><span data-ico="calendar" data-s="18"></span> Demain</button><button data-sub="today"><span data-ico="sun" data-s="18"></span> Aujourd'hui</button></nav>
     <div class="subview active" data-sub="demain">
-      <div class="daybanner tomorrow" id="banTomorrow">📅 PRÉVISIONS DE DEMAIN</div>
+      <div class="daybanner tomorrow" id="banTomorrow">Prévisions de demain</div>
       <div class="bgrid" id="grid"></div>
     <div class="card" id="fiche-j1">
       <h2><svg class="rodicon" viewBox="0 0 64 66" width="30" height="30" aria-hidden="true" style="vertical-align:-7px;margin-right:6px"><path d="M6 58 L38 6" stroke="#06b6d4" stroke-width="4" stroke-linecap="round" fill="none"/><circle cx="16" cy="44" r="5" fill="none" stroke="#06b6d4" stroke-width="3"/><path d="M38 6 Q54 4 54 22 L54 33" stroke="#94a3b8" stroke-width="2" fill="none"/><ellipse cx="54" cy="45" rx="6" ry="11" fill="#fbbf24"/><path d="M54 55 L47 64 L61 64 Z" fill="#f59e0b"/><circle cx="52" cy="40" r="1.6" fill="#0f2447"/></svg>Tactique demain</h2>
@@ -47,7 +47,7 @@
   
     </div>
     <div class="subview" data-sub="today">
-      <div class="daybanner today" id="banToday">☀️ CONDITIONS D'AUJOURD'HUI</div>
+      <div class="daybanner today" id="banToday">Conditions d'aujourd'hui</div>
       <div class="bgrid" id="gridT"></div>
       <div class="card"><h2>Récap du jour</h2><div id="todayBody" class="placeholder">—</div><div class="row"><button class="btn" id="btnRefreshToday">Actualiser</button></div></div>
       <div class="card"><h2>Marées &amp; courants du Grau (indice, aujourd'hui)</h2><div id="tideChartT" class="placeholder">—</div><ul class="kv" id="tideTimesT"></ul></div>
@@ -74,19 +74,19 @@
       <div class="stats">
         <div><b id="distKm">0,00</b><span>km</span></div>
         <div><b id="distSteps">0</b><span>pas</span></div>
-        <div><b id="sessStars">☆☆☆☆</b><span>session</span></div>
+        <div><b id="sessStars"></b><span>session</span></div>
       </div>
-      <div class="waterrow"><label>🌡️ Eau de l'étang (°C), lue sur le sondeur<input id="sessWater" class="field" type="number" step="0.1" min="0" max="35" inputmode="decimal" placeholder="14,5"></label><button class="btn ghost" id="btnWaterSave">Noter</button></div>
+      <div class="waterrow"><label><span data-ico="therm" data-s="18"></span> Eau de l'étang (°C), lue sur le sondeur<input id="sessWater" class="field" type="number" step="0.1" min="0" max="35" inputmode="decimal" placeholder="14,5"></label><button class="btn ghost" id="btnWaterSave">Noter</button></div>
       <p class="muted" id="sessWaterInfo">Aucune mesure notée.</p>
       <div class="row">
-        <button class="btn" id="btnStartKayak">▶ Démarrer KAYAK / ANNEXE</button>
-        <button class="btn" id="btnStartFoot">▶ Démarrer À PIED</button>
-        <button class="btn danger" id="btnEnd" hidden>■ Fin de session</button>
+        <button class="btn" id="btnStartKayak"><span data-ico="play" data-s="16"></span> Démarrer kayak / annexe</button>
+        <button class="btn" id="btnStartFoot"><span data-ico="play" data-s="16"></span> Démarrer à pied</button>
+        <button class="btn danger" id="btnEnd" hidden>Fin de session</button>
       </div>
     </div>
     <div class="card">
       <h2>Nouvelle prise</h2>
-      <div class="row"><button class="btn" id="btnVoice">🎤 Dictée vocale</button><button class="btn ghost" id="btnBlank">Bredouille 0 ★</button><button class="btn ghost" id="btnTouch">Touche / suivi</button></div>
+      <div class="row"><button class="btn" id="btnVoice"><span data-ico="mic" data-s="18"></span> Dictée vocale</button><button class="btn ghost" id="btnBlank">Bredouille</button><button class="btn ghost" id="btnTouch">Touche / suivi</button></div>
       <input id="voiceText" class="field" placeholder="Ex. : Loup 48 cm, cassure, surface, stickbait, point 14, eau 17 degrés"><div class="row"><button class="btn small ghost" id="btnParse">Analyser le texte</button></div><div id="voiceResult" class="muted" aria-live="polite"></div>
       <div class="grid2">
         <label>Espèce<select id="fSpecies" class="field"><option>Loup</option><option>Daurade</option><option>Seiche</option></select></label>
@@ -94,6 +94,9 @@
         <label>Poids (kg)<input id="fWeight" class="field" type="number" step="0.01" inputmode="decimal"></label>
         <label>Zone<select id="fZone" class="field"></select></label>
         <label id="lblStrata">Type de leurre<select id="fStrata" class="field"><option value="">—</option><option value="surface">Surface</option><option value="artist">Artist / poisson nageur</option><option value="souple">Souple (fond)</option></select></label>
+        <div id="lureDetail" class="luredetail"><label>Modèle du leurre<input id="fLureModel" class="field" type="text" list="dlModels" maxlength="40" placeholder="ex. Stickbait 110" autocomplete="off"></label><datalist id="dlModels"></datalist>
+        <label>Couleur<input id="fLureColor" class="field" type="text" list="dlColors" maxlength="30" placeholder="ex. argent, ghost" autocomplete="off"></label><datalist id="dlColors"></datalist>
+        <label>Profondeur de pêche (m)<input id="fDepth" class="field" type="number" step="0.5" min="0" max="10" inputmode="decimal" placeholder="ex. 1"></label></div>
         <div id="lblBait" class="baitbox" hidden><span class="bb-t">Appâts</span><div class="bb-row"><label class="bb-c"><input type="checkbox" class="fBait" value="crabe"><span>Crabe</span></label><label class="bb-c"><input type="checkbox" class="fBait" value="vers"><span>Vers</span></label></div></div>
         <label>Eau (°C)<input id="fWater" class="field" type="number" step="0.1" inputmode="decimal"></label>
         <label>Point GPS<input id="fWpt" class="field" inputmode="numeric" placeholder="014"></label>
@@ -104,7 +107,7 @@
       <p class="muted" id="scTitle" style="margin:12px 0 4px"></p>
       <div class="scount" id="sessCount"></div>
     </div>
-    <div class="card"><details><summary><b>🎣 Ajouter une sortie sans prise (passée)</b></summary>
+    <div class="card"><details><summary><b>Ajouter une sortie sans prise (passée)</b></summary>
       <p class="muted">Les sorties à zéro poisson rendent « Jours jumeaux » plus honnête. Une session terminée sans prise est ajoutée automatiquement.</p>
       <div class="grid2"><label>Date<input id="blDate" class="field" type="date"></label><label>Heure<input id="blTime" class="field" type="time" value="08:00"></label></div>
       <div class="row"><button class="btn" id="btnAddBlank">Ajouter la sortie sans prise</button></div></details></div>
@@ -113,7 +116,9 @@
   <!-- 3. CARTE -->
   <section id="tab-carte" class="view">
     <div class="card">
-      <div class="row"><button class="btn small active" data-map="sat">Satellite</button><button class="btn small ghost" data-map="plan">Plan</button><button class="btn small ghost" id="btnAddZone">+ Zone</button><button class="btn small ghost" id="btnLocate">📍 Moi</button><label class="btn small ghost filebtn">Import .GPX<input id="gpxInput" type="file" accept=".gpx" hidden></label></div>
+      <details id="mapCtl" class="mapctl"><summary><span data-ico="chart" data-s="18"></span> Réglages de la carte : fond, espèce, période, zones</summary>
+      <div class="row"><button class="btn small active" data-map="sat">Satellite</button><button class="btn small ghost" data-map="plan">Plan</button><button class="btn small ghost" id="btnAddZone">+ Zone</button><button class="btn small ghost" id="btnLocate"><span data-ico="locate" data-s="16"></span> Ma position</button><label class="btn small ghost filebtn">Import .GPX<input id="gpxInput" type="file" accept=".gpx" hidden></label></div>
+      </details>
       <div id="mapTools" class="maptools" hidden></div><div id="map" class="map placeholder">La carte s'ouvre avec une connexion internet.</div><div id="gpxReport" class="muted"></div>
     </div>
     <div class="card"><h2>Zones</h2><ul id="zoneList" class="zones"></ul></div>
@@ -160,20 +165,20 @@
     <div class="subview active" data-sub="appats">
       <div class="card"><h2>Bilan de ma récolte</h2>
         <p class="muted">Après la récolte, touchez une réponse pour chaque appât. Le reste (heure, marée, météo, lune) s'enregistre tout seul.</p>
-        <div class="bkrow"><h3>🪱 Vers du Ponant</h3><div class="ratebtns"><button class="rate r0" data-kind="Vers du Ponant" data-rate="0"><span>😕</span>Mauvaise</button><button class="rate r1" data-kind="Vers du Ponant" data-rate="1"><span>👍</span>Bonne</button><button class="rate r2" data-kind="Vers du Ponant" data-rate="2"><span>🤩</span>Très bonne</button></div></div>
-        <div class="bkrow"><h3>🦀 Crabes</h3><div class="ratebtns"><button class="rate r0" data-kind="Crabes" data-rate="0"><span>😕</span>Mauvaise</button><button class="rate r1" data-kind="Crabes" data-rate="1"><span>👍</span>Bonne</button><button class="rate r2" data-kind="Crabes" data-rate="2"><span>🤩</span>Très bonne</button></div></div>
+        <div class="bkrow"><h3><span data-ico="worm" data-s="22"></span> Vers du Ponant</h3><div class="ratebtns"><button class="rate r0" data-kind="Vers du Ponant" data-rate="0"><span data-ico="sad" data-s="26"></span>Mauvaise</button><button class="rate r1" data-kind="Vers du Ponant" data-rate="1"><span data-ico="thumb" data-s="26"></span>Bonne</button><button class="rate r2" data-kind="Vers du Ponant" data-rate="2"><span data-ico="wow" data-s="26"></span>Très bonne</button></div></div>
+        <div class="bkrow"><h3><span data-ico="crab" data-s="22"></span> Crabes</h3><div class="ratebtns"><button class="rate r0" data-kind="Crabes" data-rate="0"><span data-ico="sad" data-s="26"></span>Mauvaise</button><button class="rate r1" data-kind="Crabes" data-rate="1"><span data-ico="thumb" data-s="26"></span>Bonne</button><button class="rate r2" data-kind="Crabes" data-rate="2"><span data-ico="wow" data-s="26"></span>Très bonne</button></div></div>
         <details class="bdet"><summary>Noter une récolte passée ou ajouter un lieu</summary>
           <div class="grid2"><label>Date<input id="bDate" class="field" type="date"></label><label>Heure<input id="bTime" class="field" type="time"></label></div>
           <label>Lieu<input id="bPlace" class="field" list="bPlaces" placeholder="ex. berge nord"></label><datalist id="bPlaces"></datalist>
           <label>Note<input id="bNotes" class="field" placeholder="facultatif"></label>
         </details>
-        <div class="row"><button class="btn ghost small" id="btnBaitUndo">↩ Annuler ma dernière réponse</button></div>
+        <div class="row"><button class="btn ghost small" id="btnBaitUndo"><span data-ico="undo" data-s="16"></span> Annuler ma dernière réponse</button></div>
       </div>
       <div class="card"><h2>Mes statistiques</h2>
-        <div class="kindsel" id="bKind"><button class="active" data-kind="Vers du Ponant">🪱 Vers du Ponant</button><button data-kind="Crabes">🦀 Crabes</button></div>
+        <div class="kindsel" id="bKind"><button class="active" data-kind="Vers du Ponant"><span data-ico="worm" data-s="18"></span> Vers du Ponant</button><button data-kind="Crabes"><span data-ico="crab" data-s="18"></span> Crabes</button></div>
       </div>
-      <div class="card"><h2>🔮 Quand y aller ?</h2><div id="baitAdvice" class="placeholder">—</div></div>
-      <div class="card"><h2>📊 Ce que montrent vos récoltes</h2><div id="baitStats" class="placeholder">—</div></div>
+      <div class="card"><h2>Quand y aller ?</h2><div id="baitAdvice" class="placeholder">—</div></div>
+      <div class="card"><h2>Ce que montrent vos récoltes</h2><div id="baitStats" class="placeholder">—</div></div>
     </div>
     <div class="subview" data-sub="album"><div class="card"><h2><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-6px;margin-right:6px"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg>Album photos</h2><div id="albumGrid" class="album"></div></div></div>
     <div class="subview" data-sub="import">
@@ -206,7 +211,7 @@
         <div class="grid2"><label>Seuil « gros » loup (cm)<input id="setBigLoup" class="field" type="number" min="20" max="120" value="45"></label><label>Seuil « gros » daurade (cm)<input id="setBigDaurade" class="field" type="number" min="20" max="120" value="30"></label></div>
         <p class="muted">Sert aux statistiques de l'onglet Carnet › Tailles (part de gros poissons par mois).</p>
       </div>
-      <div class="card"><h2>🌊 Calibrage de la marée</h2>
+      <div class="card"><h2>Calibrage de la marée</h2>
         <p class="muted" id="calibState">Modèle non calibré.</p>
         <p class="muted">Importez un fichier de mesures du marégraphe de <b>Port-Camargue</b> (site data.shom.fr, REFMAR, station 804) : 1 à 3 mois de données horaires. L'appli ajuste le modèle sur ces mesures (connexion requise pour la pression).</p>
         <label>Heures du fichier<select id="calibTz" class="field"><option value="utc">UTC (recommandé pour REFMAR)</option><option value="local">Heure locale (Paris)</option></select></label>
@@ -238,8 +243,8 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="ui.js?v=4"></script>
-<script src="engine.js?v=28"></script>
-<script src="features.js?v=23"></script>
+<script src="ui.js?v=5"></script>
+<script src="engine.js?v=29"></script>
+<script src="features.js?v=24"></script>
 </body>
 </html>
