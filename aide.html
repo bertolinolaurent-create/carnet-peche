@@ -212,7 +212,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <h3>Réglages</h3>
 <ul>
 <li><b>Identité</b> : nom de l'appli, logo personnalisé, retour au logo d'origine.</li>
-<li><b>Règles</b> : mailles du loup et de la daurade. Vérifiez-les auprès de la DDTM / Affaires maritimes.</li>
+<li><b>Règles</b> : mailles du loup et de la daurade (vérifiez-les auprès de la DDTM / Affaires maritimes) et seuil de ressemblance des jours jumeaux (80 % par défaut).</li>
 <li><b>Calibrage de la marée</b> : facultatif. Importez des mesures du marégraphe de Port-Camargue (data.shom.fr, REFMAR, station 804, 1 à 3 mois, heures horaires) ; l'appli ajuste son modèle et le mot « indice » disparaît. « Revenir au modèle d'origine » annule.</li>
 <li><b>Sauvegarde</b> : Export Excel, Sauvegarde totale (.zip), Partager vers Drive, Restaurer une sauvegarde.</li>
 <li><b>Alerte de 17 h</b> : fichier d'agenda (.ics) qui vous rappelle d'ouvrir l'appli pour la fiche du lendemain.</li>
@@ -222,11 +222,21 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 
 <section id="calculs"><h2>8. Comprendre les calculs</h2>
 <h3>Jours jumeaux</h3>
-<p>L'appli compare la météo prévue (vent, direction, pression, tendance de la pression, nuages) la lune et la saison avec celles de toutes vos sorties passées. Elle affiche les plus proches avec un pourcentage de ressemblance, un code couleur (vert belle pêche, jaune moyen, rouge mauvaise) et ce qui a été pris.</p>
+<p>L'appli compare la météo prévue (vent, direction, pression, tendance de la pression, nuages), la lune et la saison avec celles de toutes vos sorties passées. Le <b>pourcentage</b> de chaque carte est la ressemblance avec les conditions prévues (100 % = identiques). Seuls les jours <b>au moins aussi ressemblants que le seuil</b> sont affichés : 80 % par défaut, réglable dans Outils › Réglages › Règles (50 à 95 %). 80 % est strict : si vous voyez trop rarement des jours, baissez à 70 %.</p>
 <ul>
-<li>Les <b>sorties sans prise</b> comptent aussi : sans elles, l'appli ne verrait que les jours où vous avez pris du poisson.</li>
-<li>La ligne <b>Fiabilité faible / moyenne / bonne</b> indique sur combien de journées proches (≥ 60 % de ressemblance) repose l'avis : 8 ou plus = bonne, 3 à 7 = moyenne, moins = faible.</li>
-<li>Plus vous notez de sorties (même sans prise), plus l'avis est fiable.</li>
+<li><b>3 jours ou plus</b> au-dessus du seuil : le plan, la frise et les cartes s'affichent.</li>
+<li><b>1 ou 2 jours</b> : seulement les cartes, sans plan (trop peu pour conclure).</li>
+<li><b>Aucun jour</b> : une seule ligne grise « Aucun jour passé comparable… ». C'est voulu : mieux vaut rien qu'une information qui ne sert pas.</li>
+</ul>
+<p>Le classement des zones de la carte et le poisson visé du Briefing utilisent un seuil plus large et ne sont pas concernés.</p>
+<ul>
+<li><b>Choix de l'espèce</b> : boutons Loup | Daurade en haut. Les deux ne sont jamais mélangées. À l'ouverture, c'est l'espèce que le Briefing met en priorité.</li>
+<li><b>Résumé</b> : « 7 jours proches sur 9 ont donné du loup », avec la pastille <b>Fiabilité faible / moyenne / bonne</b> selon le nombre de jours au-dessus du seuil (6 ou plus = bonne, 3 à 5 = moyenne, 1 ou 2 = faible).</li>
+<li><b>Plan suggéré</b> : calculé sur les prises de ces jours proches. Il donne la zone la plus fréquente, le créneau de 3 heures le plus productif (avec le lever ou le coucher du soleil), la technique (loup) ou l'appât (daurade), et le <b>courant</b> entrant, sortant ou étale. Le courant est <b>estimé</b> à partir de la marée calculée ; si vous avez noté le « Courant observé » sur une prise, c'est cette valeur qui est utilisée. Par vent fort ou forte variation de pression, le courant réel peut différer de l'estimation. Il est marqué « indicatif » tant que la marée n'est pas calibrée.</li>
+<li><b>Frise horaire</b> : le nombre de prises par heure dans ces jours proches, avec un trait pour le lever et un pour le coucher du soleil.</li>
+<li><b>Cartes des jours proches</b> : date, pourcentage, résultat en toutes lettres (« 2 loups pris », « 3 daurades prises ») ou, si l'espèce n'a pas été prise ce jour-là, un poisson barré « Pas de loup » / « Pas de daurade », puis des pastilles comparées à demain : vent, direction, pression et tendance, ciel. Point vert = pareil, jaune = proche, rouge = différent. La bande de couleur à gauche donne le résultat du jour (vert belle pêche, orange moyen, rouge mauvais). Touchez une carte pour le détail de chaque prise (heure, zone, leurre ou appât, courant). Le bouton « Voir plus de jours » passe de 5 à 10 cartes.</li>
+<li><b>Bredouilles</b> : une seule ligne avec les dates des sorties sans prise dans des conditions proches, par exemple « Bredouilles (2) : 3 déc. 2024 · 19 déc. 2023 ». Elles comptent aussi dans l'analyse.</li>
+<li>Plus vous notez de sorties (même sans prise), de zones, d'heures et d'appâts, plus le plan est précis.</li>
 </ul>
 <h3>Zones</h3>
 <p>Les étoiles de zones viennent des prises faites lors des journées qui ressemblent au jour visé ; les poissons maillés comptent davantage, les gros encore plus. Les prises <b>sans zone</b> ne comptent pas : indiquez la zone à chaque prise.</p>
@@ -281,6 +291,8 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <section id="versions"><h2>12. Historique des versions</h2>
 <table>
 <tr><th>Date</th><th>Nouveautés</th></tr>
+<tr><td>Décembre 2026 (v1.5)</td><td>Jours jumeaux : seuil de ressemblance (80 % par défaut, réglable), plan affiché à partir de 3 jours, ligne grise si aucun jour comparable, résultat « 2 loups pris » / poisson barré « Pas de loup ».</td></tr>
+<tr><td>Décembre 2026 (v1.4)</td><td>Jours jumeaux refondus : choix Loup | Daurade, plan suggéré (zone, créneau, technique ou appât, courant estimé), frise horaire, pastilles de comparaison avec demain, ligne « Bredouilles » avec les dates.</td></tr>
 <tr><td>Décembre 2026 (v1.3)</td><td>Carnet : trois onglets « Cumul par an », « Cumul par mois » (tuiles de mars à décembre, toutes les années, prises du mois avec miniatures) et « Album ». L'ancien « Journal » devient « Cumul par mois ».</td></tr>
 <tr><td>Décembre 2026 (v1.2)</td><td>Daurade : appât crabe / vers à cocher à l'enregistrement, et statistiques « Daurade : crabe ou vers » (où, quand, par quel temps) dans Carnet › Cumul par an.</td></tr>
 <tr><td>Décembre 2026 (v1.1)</td><td>Import « Compléter les prises existantes » (zone, leurre, heure, sorties sans prise passées) à partir du fichier « Journées à compléter ».</td></tr>

@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 
@@ -197,6 +197,8 @@
           <label>Maille daurade (cm)<input id="setMailleDaurade" class="field" type="number" value="23"></label>
         </div>
         <p class="muted">Vérifiez les mailles auprès de la DDTM / Affaires maritimes.</p>
+        <label>Seuil de ressemblance des jours jumeaux (%)<input id="setSimMin" class="field" type="number" min="50" max="95" step="5" value="80"></label>
+        <p class="muted">Seuls les jours passés au moins aussi ressemblants que ce seuil sont affichés dans le Briefing. 80 % est strict ; baissez à 70 % si vous voyez trop rarement des jours.</p>
       </div>
       <div class="card"><h2>🌊 Calibrage de la marée</h2>
         <p class="muted" id="calibState">Modèle non calibré.</p>
@@ -231,7 +233,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=4"></script>
-<script src="engine.js?v=19"></script>
+<script src="engine.js?v=22"></script>
 <script src="features.js?v=15"></script>
 </body>
 </html>

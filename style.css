@@ -222,3 +222,31 @@ details.sim summary::-webkit-details-marker{display:none}
 .thumb{width:48px;height:48px;padding:0;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--bg);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .thumb.none{opacity:.7}
+
+/* Jours jumeaux v2 */
+.simseg{display:flex;gap:8px;margin:2px 0 10px}
+.simseg button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 6px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+.simseg button.on{background:color-mix(in srgb,var(--accent) 18%,transparent);border-color:var(--accent);color:var(--accent)}
+.simtop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;flex-wrap:wrap}
+.simtop .simsum{margin:0;flex:1;min-width:60%}
+.cchip{display:inline-flex;align-items:center;gap:5px;font-size:.8rem;padding:3px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.cchip.conf{font-weight:600}
+.cd{width:9px;height:9px;border-radius:50%;display:inline-block;vertical-align:baseline}
+.cd.ok{background:#16A34A}.cd.pr{background:#EAB308}.cd.df{background:var(--danger)}
+.plan{border:2px solid var(--accent);border-radius:12px;padding:10px 12px;margin:0 0 10px}
+.plantitle{font-size:.8rem;font-weight:700;color:var(--accent);margin-bottom:6px}
+.planrow{display:flex;gap:8px;align-items:flex-start;padding:3px 0}
+.planrow .pic{color:var(--accent);margin-top:1px;flex:none}
+.planrow .pl{font-size:.8rem;color:var(--muted)}
+.ps{font-size:.8rem;color:var(--muted)}
+.rrow{margin:2px 0 6px}
+.rchip{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;font-weight:600;font-size:.9rem;background:color-mix(in srgb,var(--rc) 18%,transparent);color:var(--rc)}
+.rchip.none{--rc:var(--muted);background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.crow{display:flex;gap:5px;flex-wrap:wrap}
+.blankline{display:flex;align-items:center;gap:6px;font-size:.88rem;margin:6px 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
+.simtop .simsum b{margin:0 2px}
+.fx{position:relative;display:inline-flex;align-items:center}
+.fx.no::after{content:"";position:absolute;left:-1px;right:-1px;top:50%;height:2px;background:currentColor;transform:rotate(-40deg)}
+.nodays{padding:10px 12px;border:1px dashed var(--line);border-radius:10px;margin:4px 0}
+.rchip{font-size:.95rem}
+.rchip b{font-weight:700}

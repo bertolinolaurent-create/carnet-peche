@@ -6,6 +6,7 @@
 /* ============ 1. PARAMÈTRES PAR DÉFAUT (tous modifiables dans Outils > Réglages) ============ */
 const DEFAULTS = {
   maille: { loup: 30, daurade: 23 },
+  simMin: 80,                                           // seuil de ressemblance (%) des jours jumeaux affichés
   weight: { loup: { a: 0.0080, b: 3.03 }, daurade: { a: 0.0166, b: 2.98 } },   // W(g) = a * L(cm)^b
   tide: {
     amp: { M2: 3.0, S2: 1.5, K1: 2.5, O1: 1.2 },       // cm, valeurs modestes à calibrer
@@ -276,7 +277,7 @@ function similarDays(catches, targetKey, targetMeteoAt, topN, blanks) {
     const g = groups[date], r = ref[date], hr = hourOf(r.ts), tm = targetMeteoAt(hr); if (!tm) return;
     const score = similarity({ wind: tm.wind, dir: tm.dir, press: tm.press, pTrend: tm.pTrend, cloud: tm.cloud, moonAge: tMoon, doy: doyOf(targetKey) },
       { wind: r.meteo.wind, dir: r.meteo.dir, press: r.meteo.press, pTrend: r.meteo.pTrend, cloud: r.meteo.cloud, moonAge: r.moonAge != null ? r.moonAge : moonInfo(r.ts).age, doy: doyOf(date) });
-    res.push({ date, score, catches: g, blank: g.length === 0 });
+    res.push({ date, score, catches: g, blank: g.length === 0, ref: r.meteo, tm, refMoon: r.moonAge != null ? r.moonAge : moonInfo(r.ts).age });
   });
   res.sort((a, b) => b.score - a.score); const out = res.slice(0, topN || 5); out.total = res.length; out.close = res.filter(x => x.score >= 0.6).length; out.blanks = res.filter(x => x.blank).length; return out;
 }
@@ -413,25 +414,87 @@ function buildBriefing(key, fromHr) {
   const sum = summarize(rows, key, fromHr == null ? 5 : fromHr, 21), pk = activityPeaks(key, tt, S.params.lat, S.params.lon);
   const nowSlope = slopeAt(Date.now(), tp, rows), cur = currentIndex(nowSlope, tp);
   const tMeteo = hr => meteoAt(rows, dayStartMs(key) + hr * 3600000), sim = similarDays(S.catches, key, tMeteo, 5, S.blanks);
-  return { key, tt, moon, sum, saf: safety(sum), pk, cur, sim, strata: strataAdvice(sim, S.catches), hasMeteo: !!sum };
+  const pool = similarDays(S.catches, key, tMeteo, 40, S.blanks);
+  return { key, tt, moon, sum, saf: safety(sum), pk, cur, sim, pool, strata: strataAdvice(sim, S.catches), hasMeteo: !!sum };
 }
 const dFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 function simVerdict(cs) {          // couleur d'après les étoiles de la journée (même barème que les sessions)
   const st = sessionStars(cs, S.params); return st >= 3 ? { c: 'green', t: 'Belle pêche', st } : st === 2 ? { c: 'yellow', t: 'Résultat moyen', st } : { c: 'red', t: 'Mauvaise journée', st };
 }
-function simHtml(sim, lbl) {
-  if (!sim.length) return '<span class="muted">Pas encore de prises archivées avec météo. Lancez l\'enrichissement dans Outils › Import Excel.</span>';
-  const V = sim.map(s => simVerdict(s.catches)), n = c => V.filter(v => v.c === c).length, tot = sim.total || sim.length, close = sim.close != null ? sim.close : 0;
-  const conf = close >= 8 ? ['bonne', 'green'] : close >= 3 ? ['moyenne', 'yellow'] : ['faible', 'red'], conf0 = '<div class="simconf ' + conf[1] + '">Fiabilité ' + conf[0] + ' : ' + close + ' journée' + (close > 1 ? 's' : '') + ' vraiment proche' + (close > 1 ? 's' : '') + ' (≥ 60 %) sur ' + tot + ' archivée' + (tot > 1 ? 's' : '') + (sim.blanks ? ', dont ' + sim.blanks + ' sortie' + (sim.blanks > 1 ? 's' : '') + ' sans prise' : '') + '.</div>';
-  const head = '<div class="simsum">Avec des conditions proches de ' + lbl + ' : <b>🟢 ' + n('green') + '</b> <b>🟡 ' + n('yellow') + '</b> <b>🔴 ' + n('red') + '</b></div>';
-  const cards = sim.map((s, i) => {
-    const v = V[i], pct = Math.round(s.score * 100), k = s.catches.length, fish = k ? '🐟'.repeat(Math.min(k, 10)) + (k > 10 ? ' +' + (k - 10) : '') : '🎣 sortie sans prise';
-    const det = k ? s.catches.map(c => esc(c.species) + ' ' + c.size + ' cm').join(' · ') : 'Aucune prise ce jour-là';
-    return '<details class="sim ' + v.c + (pct < 40 ? ' faint' : '') + '"><summary><div class="simhead"><span class="simdate">' + dFmt.format(new Date(s.date + 'T12:00:00Z')) + '</span><span class="simpct">' + pct + ' %</span></div>' +
-      '<div class="simbar"><i style="width:' + pct + '%"></i></div><div class="simfish" aria-label="' + k + ' prises">' + fish + '</div><div class="simverd"><span class="vdot"></span>' + v.t + ' <span class="simstars">' + starString(v.st) + '</span></div></summary><div class="simdet">' + det + '</div></details>';
-  }).join('');
-  return head + conf0 + cards + '<p class="muted simlegend">🟢 belle pêche (3–4 ★) · 🟡 moyen (2 ★) · 🔴 mauvaise (0–1 ★). Touchez une carte pour le détail.</p>';
+let SIMSP = null, SIMMORE = false;
+const shortD = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }), midD = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const curWord = (slope, tp) => currentIndex(slope, tp).sens.split(' ')[0];
+function catchCurrent(c, tp) {
+  if (c.current === 'entrant' || c.current === 'sortant') return [c.current, true]; if (c.current === 'nul') return ['étale', true];
+  return c.ts ? [curWord(slopeAt(c.ts, tp, []), tp), false] : null;
 }
+const fmtH = h => { const H = Math.floor(h), M = Math.round((h - H) * 60); return H + ' h' + (M ? ' ' + String(M).padStart(2, '0') : ''); };
+const hourDec = c => { const m = /^(\d{1,2}):(\d{2})/.exec(c.hhmm || ''); return m ? +m[1] + +m[2] / 60 : null; };
+function bestWindow(hs) {
+  if (hs.length < 3) return null; let best = null;
+  for (let st = 4; st <= 19; st += 0.5) { const n = hs.filter(h => h >= st && h < st + 3).length; if (!best || n > best.n) best = { st, n }; }
+  return best.n >= 2 ? { a: best.st, b: best.st + 3, n: best.n, tot: hs.length } : null;
+}
+const topOf = (arr, fn) => { const o = {}; arr.forEach(x => { const k = fn(x); if (k) o[k] = (o[k] || 0) + 1; }); const e = Object.entries(o).sort((a, b) => b[1] - a[1]); return e.length ? { k: e[0][0], n: e[0][1], all: e } : null; };
+function simChips(s) {
+  const r = s.ref, t = s.tm; if (!r || !t) return '';
+  const lvl = (d, ok, pr) => d <= ok ? 'ok' : d <= pr ? 'pr' : 'df', out = [];
+  if (r.wind != null && t.wind != null) out.push([lvl(Math.abs(r.wind - t.wind), 3, 8), 'Vent ' + Math.round(r.wind) + ' km/h']);
+  if (r.dir != null && t.dir != null) out.push([lvl(angDiff(r.dir, t.dir), 30, 70), cardinal(r.dir)]);
+  if (r.press != null && t.press != null) { const ar = r.pTrend == null ? '' : r.pTrend > 1 ? ' ↗' : r.pTrend < -1 ? ' ↘' : ' →', l1 = lvl(Math.abs(r.press - t.press), 3, 6), l2 = r.pTrend != null && t.pTrend != null ? lvl(Math.abs(r.pTrend - t.pTrend), 1.5, 3) : 'ok', W = { ok: 0, pr: 1, df: 2 }; out.push([W[l1] >= W[l2] ? l1 : l2, Math.round(r.press) + ' hPa' + ar]); }
+  if (r.cloud != null && t.cloud != null) out.push([lvl(Math.abs(r.cloud - t.cloud), 20, 40), r.cloud < 30 ? 'dégagé' : r.cloud < 70 ? 'variable' : 'couvert']);
+  return out.map(([l, tx]) => '<span class="cchip"><i class="cd ' + l + '"></i>' + esc(tx) + '</span>').join('');
+}
+function simHtml(B, lbl) {
+  const pool0 = B.pool || [], minP = (S.params.simMin || 80) / 100, pool = pool0.filter(s => s.score >= minP);
+  if (!pool0.length) return '<span class="muted">Pas encore de prises archivées avec météo. Lancez l\'enrichissement dans Outils › Import Excel.</span>';
+  if (!pool.length) return '<p class="muted nodays">Aucun jour passé comparable à ' + lbl + ' (ressemblance ≥ ' + Math.round(minP * 100) + ' %).</p>';
+  const key = B.key, tp = S.params.tide, sp = SIMSP || fishPriority(key, B).first, clr = SPCLR[sp], zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
+  const mine = pool.map(s => Object.assign({}, s, { cs: s.catches.filter(c => c.species === sp) })), top = mine, used = mine, nd = mine.length;
+  const hit = top.filter(s => s.cs.length).length, pass = sp === 'Loup' ? 'du loup' : 'de la daurade', close = pool.length;
+  const conf = close >= 6 ? ['bonne', 'ok'] : close >= 3 ? ['moyenne', 'pr'] : ['faible', 'df'];
+  const seg = ['Loup', 'Daurade'].map(x => '<button type="button" class="' + (x === sp ? 'on' : '') + '" data-simsp="' + x + '" aria-pressed="' + (x === sp) + '">' + ico('fish', 18) + ' ' + x + '</button>').join('');
+  const sum = hit ? '<b>' + hit + '</b> jour' + (hit > 1 ? 's' : '') + ' proche' + (hit > 1 ? 's' : '') + ' sur <b>' + top.length + '</b> ' + (hit > 1 ? 'ont' : 'a') + ' donné ' + pass + '.' : 'Aucun des <b>' + top.length + '</b> jours proches n\'a donné ' + pass.replace('du ', 'de ').replace('de la ', 'de ') + '.';
+  // ---- plan
+  const cs = used.reduce((a, s) => a.concat(s.cs), []), rows = [];
+  if (cs.length) {
+    const z = topOf(cs.filter(c => c.zone), c => zn(c.zone)); if (z) rows.push(['pin', 'Zone', z.k, z.n + ' prise' + (z.n > 1 ? 's' : '') + ' sur ' + cs.filter(c => c.zone).length]);
+    const hs = cs.map(hourDec).filter(h => h != null), w = bestWindow(hs); let win = w;
+    if (w) { const sr = (() => { const p = parisParts(B.pk.sun.sunrise); return p.h + p.mi / 60; })(), ss = (() => { const p = parisParts(B.pk.sun.sunset); return p.h + p.mi / 60; })(); const rel = w.a <= sr + 1.5 && w.b >= sr - 1 ? ' · autour du lever du soleil' : w.a <= ss + 1 && w.b >= ss - 1.5 ? ' · autour du coucher du soleil' : ''; rows.push(['clock', 'Créneau', fmtH(w.a) + ' à ' + fmtH(w.b), w.n + ' prise' + (w.n > 1 ? 's' : '') + ' sur ' + w.tot + rel]); }
+    if (sp === 'Loup') { const t = topOf(cs.filter(c => c.strata), c => STRATA_LBL[c.strata] || c.strata); if (t) rows.push(['fish', 'Technique', t.k, t.n + ' sur ' + cs.filter(c => c.strata).length]); }
+    else { const bs = []; cs.forEach(c => (c.bait || []).forEach(b => bs.push(b))); const t = topOf(bs, b => b[0].toUpperCase() + b.slice(1)); if (t) rows.push(['fish', 'Appât', t.k, t.n + ' sur ' + cs.filter(c => c.bait && c.bait.length).length]); }
+    const cur = cs.map(c => catchCurrent(c, tp)).filter(Boolean), tc = topOf(cur, x => x[0]);
+    if (tc) { const obs = cur.filter(x => x[1]).length, tgt = win ? curWord(slopeAt(dayStartMs(key) + (win.a + 1.5) * 3600000, tp, S.forecast), tp) : null;
+      rows.push(['wave', 'Courant', tc.k, tc.n + ' sur ' + cur.length + (obs === cur.length ? ' (observé)' : obs ? ' (' + obs + ' observé' + (obs > 1 ? 's' : '') + ')' : ' (estimé)') + (tgt ? ' · ' + lbl + ' à ce créneau : ' + tgt + (tp.calibrated ? '' : ' (indicatif)') : '')]); }
+  }
+  const plan = nd < 3 || !rows.length ? '' : '<div class="plan"><div class="plantitle">Plan suggéré par vos jours jumeaux (' + sp.toLowerCase() + ')</div>' + rows.map(r => '<div class="planrow"><span class="pic">' + ico(r[0], 20) + '</span><div><span class="pl">' + r[1] + '</span> <b>' + esc(r[2]) + '</b>' + (r[3] ? '<div class="ps">' + esc(r[3]) + '</div>' : '') + '</div></div>').join('');
+  // ---- frise horaire
+  const hrs = cs.map(hourDec).filter(h => h != null), X = h => 10 + (h - 5) * (320 / 17), cnt = {}; hrs.forEach(h => { const k = Math.floor(h); if (k >= 5 && k <= 21) cnt[k] = (cnt[k] || 0) + 1; });
+  const mx = Math.max(1, ...Object.values(cnt)), w2 = bestWindow(hrs); let fr = '';
+  if (nd >= 3 && rows.length && hrs.length >= 2) {
+    const sr = parisParts(B.pk.sun.sunrise), ss = parisParts(B.pk.sun.sunset), xr = X(sr.h + sr.mi / 60), xs = X(ss.h + ss.mi / 60);
+    if (w2) fr += '<rect x="' + X(w2.a) + '" y="6" width="' + (X(w2.b) - X(w2.a)) + '" height="40" rx="4" fill="' + clr + '" opacity="0.13"/>';
+    fr += '<line x1="10" y1="46" x2="330" y2="46" stroke="var(--line)"/><line x1="' + xr + '" y1="6" x2="' + xr + '" y2="46" stroke="var(--gold)" stroke-dasharray="3 3"/><line x1="' + xs + '" y1="6" x2="' + xs + '" y2="46" stroke="var(--muted)" stroke-dasharray="3 3"/>';
+    Object.keys(cnt).forEach(k => { const hgt = 6 + 30 * cnt[k] / mx; fr += '<rect x="' + (X(+k) + 3) + '" y="' + (46 - hgt) + '" width="13" height="' + hgt + '" rx="2" fill="' + clr + '"/><text x="' + (X(+k) + 9.5) + '" y="' + (46 - hgt - 2) + '" text-anchor="middle" font-size="9" fill="var(--text)">' + cnt[k] + '</text>'; });
+    [6, 9, 12, 15, 18, 21].forEach(h => { fr += '<text x="' + X(h) + '" y="59" text-anchor="middle" font-size="10" fill="var(--muted)">' + h + ' h</text>'; });
+    fr = '<svg viewBox="0 0 340 62" width="100%" role="img" aria-label="Heures des prises dans les jours proches : trait doré lever du soleil, trait gris coucher du soleil">' + fr + '</svg><div class="ps">Prises par heure · trait doré : lever · trait gris : coucher</div>';
+  }
+  // ---- cartes
+  const cardsSrc = mine.filter(s => !s.blank).slice(0, SIMMORE ? 10 : 5);
+  const cards = cardsSrc.map(s => {
+    const v = simVerdict(s.cs), pct = Math.round(s.score * 100), k = s.cs.length, other = s.catches.length - k;
+    const nm = sp === 'Loup' ? ['loup', 'loups', 'pris', 'pris'] : ['daurade', 'daurades', 'prise', 'prises'], res = k ? '<span class="rchip" style="--rc:' + clr + '">' + ico('fish', 20) + ' <b>' + k + '</b> ' + (k > 1 ? nm[1] : nm[0]) + ' ' + (k > 1 ? nm[3] : nm[2]) + '</span>' : '<span class="rchip none"><span class="fx no">' + ico('fish', 20) + '</span> Pas de ' + nm[0] + '</span>';
+    const det = k ? s.cs.map(c => { const cu = catchCurrent(c, tp); return '<div>' + esc(c.species) + ' ' + c.size + ' cm' + (c.hhmm ? ' · ' + esc(c.hhmm) : '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(STRATA_LBL[c.strata] || c.strata) : '') + (c.bait && c.bait.length ? ' · ' + esc(c.bait.join(' + ')) : '') + (cu ? ' · courant ' + cu[0] + (cu[1] ? '' : ' (estimé)') : '') + '</div>'; }).join('') : 'Aucune prise de ' + (sp === 'Loup' ? 'loup' : 'daurade') + ' ce jour-là' + (other ? ' (' + other + ' autre' + (other > 1 ? 's' : '') + ' poisson' + (other > 1 ? 's' : '') + ').' : '.');
+    return '<details class="sim ' + v.c + (pct < 40 ? ' faint' : '') + '"><summary><div class="simhead"><span class="simdate">' + midD.format(new Date(s.date + 'T12:00:00Z')) + '</span><span class="simpct">' + pct + ' %</span></div><div class="simbar"><i style="width:' + pct + '%"></i></div><div class="rrow">' + res + '</div><div class="crow">' + simChips(s) + '</div></summary><div class="simdet">' + det + '</div></details>';
+  }).join('');
+  const more = mine.filter(s => !s.blank).length > 5 ? '<button type="button" class="btn ghost small" id="simMore">' + (SIMMORE ? 'Voir moins' : 'Voir plus de jours') + '</button>' : '';
+  // ---- bredouilles (dates seulement)
+  const bl = mine.filter(s => s.blank && s.score >= 0.5), blTxt = bl.length ? '<div class="blankline">' + ico('ban', 16) + ' Bredouilles (' + bl.length + ') : ' + bl.slice(0, 2).map(s => shortD.format(new Date(s.date + 'T12:00:00Z'))).join(' · ') + (bl.length > 2 ? ' +' + (bl.length - 2) : '') + '</div>' : '';
+  return '<div class="simseg" role="group" aria-label="Espèce">' + seg + '</div><div class="simtop"><span class="simsum">' + sum + '</span><span class="cchip conf"><i class="cd ' + conf[1] + '"></i>Fiabilité ' + conf[0] + '</span></div>' +
+    (plan ? plan + fr + '</div>' : '') + cards + more + blTxt +
+    '<p class="muted simlegend">Bande verte : belle pêche (3–4 ★) · orange : moyenne · rouge : mauvaise. Points : <i class="cd ok"></i> pareil que ' + lbl + ' <i class="cd pr"></i> proche <i class="cd df"></i> différent. Seuil de ressemblance : ' + Math.round(minP * 100) + ' % (réglable dans Outils › Réglages).</p>';
+}
+const SPCLR = { Loup: 'var(--accent)', Daurade: 'var(--gold)' };
 function seasonHtml(key) {
   const m = +key.split('-')[1], dau = S.catches.filter(c => c.species === 'Daurade' && +c.date.split('-')[1] >= 1 && +c.date.split('-')[1] <= 3).length;
   const loup = (m === 12 || m <= 3) ? '<b>Loup</b> : période de reproduction en Méditerranée (décembre → mars). Les poissons reproducteurs sont plus vulnérables : pensez à la remise à l\'eau des gros sujets.' : '<b>Loup</b> : hors période de reproduction (prochaine : décembre → mars).';
@@ -469,7 +532,7 @@ const IC = {
   fish: '<path d="M3 12c3.5-5 10-6 14-2.5L21 7v10l-4-2.5C13 18 6.5 17 3 12z"/><circle cx="8.5" cy="11" r=".6"/>',
   trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>', camera: '<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/>', image: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-4 4 3 3-2 4 3"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   therm: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v6"/>', moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
-  ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>'
+  ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>'
 };
 const ico = (k, s) => SVG(IC[k], s);
 const RAIN_STRONG = new Set([65, 67, 82, 75, 86]), RAIN_ANY = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82]);
@@ -515,7 +578,7 @@ function renderDay(key, sfx, lbl, today) {
   q('tideTimes').innerHTML = k ? '<li>Début montée : <b>' + f(k.debutMontee) + '</b></li><li>Fin montée : <b>' + f(k.finMontee) + '</b></li><li>Début baisse : <b>' + f(k.debutBaisse) + '</b></li><li>Marée basse : <b>' + f(k.basse) + '</b></li>' + (today ? '<li>Courant du Grau maintenant : <b>' + esc(B.cur.sens) + ', ' + B.cur.force + '</b></li>' : '') : '<li>Pas assez de variation estimée ce jour.</li>';
   const mn = B.moon; q('moonBox').className = ''; q('moonBox').innerHTML = moonHtml(mn);
   q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.map(p => '<li>' + (p.major ? '⭐ ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">Lever ' + fmtTime(B.pk.sun.sunrise) + ' · coucher ' + fmtTime(B.pk.sun.sunset) + '. ⭐ = aube/crépuscule + changement de courant.</p>';
-  const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B.sim, lbl);
+  const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B, lbl);
   if (q('waterBox')) { q('waterBox').className = ''; q('waterBox').innerHTML = waterHtml(key); }
   renderGrid(key, sfx, B, window.CP && CP.zoneScores ? CP.zoneScores(key) : null);
   B.from = from; return B;
@@ -730,6 +793,7 @@ function renderAll() { fillZones(); renderSession(); renderJournal(); renderReco
 
 /* ---- Enrichissement historique ---- */
 function enrichSay(t) { ['#enrichStatus', '#histEnrich'].forEach(id => { const e = $(id); if (e) e.textContent = t; }); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-simsp]'); if (b) { SIMSP = b.dataset.simsp; renderBriefing(); return; } if (e.target.closest('#simMore')) { SIMMORE = !SIMMORE; renderBriefing(); } });
 document.addEventListener('click', e => { const b = e.target.closest('.bt[data-go]'); if (!b) return; const T = !!b.closest('#grid') ? '' : 'T', g = b.dataset.go, id = ({ wind: 'ficheAnchor', sky: 'ficheAnchor', tide: 'tideChart', sim: 'similarBox', fiche: 'ficheAnchor' })[g]; if (g === 'zones') { const t = document.querySelector('#tabbar [data-tab=carte]'); t && t.click(); return; } const el = (g === 'wind' || g === 'sky' || g === 'fiche') ? (T ? $('#todayBody') : $('#ficheBody') || $('#fiche-j1')) : $('#' + id + T); el && el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 const needsMeteo = c => !c.meteo || c.meteo.cloud === undefined;
 function enrichPending() { const n = S.catches.filter(needsMeteo).length + (S.blanks || []).filter(needsMeteo).length; enrichSay(n ? 'Météo à compléter : ' + n + ' prises. Appuyez sur « Lancer l\'enrichissement » (connexion requise).' : 'Toutes les prises ont leur météo complète.'); return n; }
@@ -791,7 +855,7 @@ function buildSettings() {
     F.map(f => '<label>' + f[1] + '<input class="field" type="number" step="' + f[2] + '" data-p="' + f[0] + '" value="' + get(f[0]) + '"></label>').join('') + '</div><button class="btn ghost" id="btnResetParams">Valeurs par défaut</button>';
   host.appendChild(c);
   c.addEventListener('change', async e => { const p = e.target.dataset.p; if (!p) return; const v = parseFloat(e.target.value); if (!isFinite(v)) return; const ks = p.split('.'); let o = S.params; ks.slice(0, -1).forEach(k => o = o[k]); o[ks[ks.length - 1]] = v; await db.cfgSet('params', S.params); renderAll(); });
-  $('#btnResetParams').addEventListener('click', async () => { S.params = deepMerge(DEFAULTS, {}); await db.cfgSet('params', S.params); c.remove(); buildSettings(); $('#setMailleLoup').value = 30; $('#setMailleDaurade').value = 23; renderAll(); });
+  $('#btnResetParams').addEventListener('click', async () => { S.params = deepMerge(DEFAULTS, {}); await db.cfgSet('params', S.params); c.remove(); buildSettings(); $('#setMailleLoup').value = 30; $('#setMailleDaurade').value = 23; $('#setSimMin').value = 80; renderAll(); });
 }
 
 /* ---- Branchements ---- */
@@ -809,6 +873,7 @@ function bind() {
   $('#btnEnrich').addEventListener('click', enrich); $('#yearSel').addEventListener('change', renderRecords); $('#strataYearSel').addEventListener('change', renderRecords);
   initJournalNav();
   $('#journalList').addEventListener('click', async e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirm('Supprimer cette prise ?')) return; const id = +b.dataset.del; await db.del('prises', id); S.catches = S.catches.filter(c => c.id !== id); renderAll(); });
+  $('#setSimMin').addEventListener('change', async e => { const v = Math.round(+e.target.value); S.params.simMin = v >= 50 && v <= 95 ? v : 80; e.target.value = S.params.simMin; await db.cfgSet('params', S.params); renderAll(); });
   $('#setMailleLoup').addEventListener('change', async e => { S.params.maille.loup = +e.target.value || 30; await db.cfgSet('params', S.params); renderAll(); });
   $('#setMailleDaurade').addEventListener('change', async e => { S.params.maille.daurade = +e.target.value || 23; await db.cfgSet('params', S.params); renderAll(); });
   $('#btnIcs').addEventListener('click', () => { const url = location.origin + location.pathname + '?briefing=demain', blob = new Blob([buildIcs(url)], { type: 'text/calendar' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'fiche-peche-17h.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
@@ -829,7 +894,7 @@ async function init() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   ['theme', 'name', 'logo'].forEach(async k => { try { const v = localStorage.getItem('cp:' + k); if (v != null && (await db.cfgGet(k, null)) == null) await db.cfgSet(k, v); } catch (e) {} });   // copie du thème/nom/logo vers IndexedDB
   await loadState(); S.fiche = await db.cfgGet('fiche', null);
-  $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade;
+  $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade; $('#setSimMin').value = S.params.simMin || 80;
   bind(); buildSettings(); buildImportCard(); renderAll();
   if (S.active) { startWatch(); tickStart(); }
   refreshForecast().then(renderBriefing); toast('Carnet prêt ✓');
