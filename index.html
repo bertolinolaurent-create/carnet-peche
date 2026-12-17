@@ -171,6 +171,12 @@
         <label class="btn filebtn">Choisir un fichier .xlsx<input id="xlsxInput" type="file" accept=".xlsx,.xls,.csv" hidden></label>
         <div id="importPreview" class="placeholder">Aperçu et correspondance des colonnes</div>
       </div>
+      <div class="card"><h2>Compléter les prises existantes</h2>
+        <p class="muted">Ajoute la zone, le leurre ou l'heure à vos anciennes prises à partir du fichier « Journées à compléter », sans doublon. Ajoute aussi vos sorties sans prise passées. Faites une sauvegarde ZIP avant.</p>
+        <label class="btn filebtn">Choisir le fichier complété (.xlsx)<input id="fillInput" type="file" accept=".xlsx" hidden></label>
+        <div id="fillPreview" class="placeholder">Aucun fichier choisi.</div>
+        <div class="row"><button class="btn" id="btnFillGo" disabled>Appliquer</button></div>
+      </div>
       <div class="card"><h2>Enrichissement météo historique</h2><p class="muted" id="enrichStatus">Prises à compléter : 0</p><button class="btn" id="btnEnrich">Lancer l'enrichissement</button></div>
     </div>
     <div class="subview" data-sub="reglages">
@@ -219,7 +225,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=3"></script>
-<script src="engine.js?v=15"></script>
-<script src="features.js?v=13"></script>
+<script src="engine.js?v=16"></script>
+<script src="features.js?v=14"></script>
 </body>
 </html>

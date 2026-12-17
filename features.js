@@ -551,7 +551,7 @@ function initBaits() {
 function init() { initBaits();
   setupVoice(); setupPhotos(); setupMap(); setupImport(); setupBackup();
   $('#gpxInput').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await importGpx(f); } catch (er) { $('#gpxReport').textContent = 'Import GPX impossible : ' + er.message; } });
-  renderZones(); initCalib(); initBlanks();
+  renderZones(); initCalib(); initBlanks(); initFill();
 }
 
 /* ===== Sorties sans prise passées + calibrage de la marée ===== */
@@ -584,6 +584,47 @@ function initCalib() {
     await CP.db.cfgSet('params', st.params); $('#calibPreview').textContent = 'Calibrage enregistré' + (r.usedPressure ? '' : ' (sans correction de pression : connexion absente)') + '.'; refresh(); CP.renderAll && CP.renderAll(); CP.toast && CP.toast('Marée calibrée');
   });
   $('#btnCalibReset').addEventListener('click', async () => { const st = CP.state, d = CP.core.DEFAULTS.tide; Object.assign(st.params.tide, { amp: { ...d.amp }, lag: { ...d.lag }, baro: d.baro, calibrated: false, calibInfo: null }); await CP.db.cfgSet('params', st.params); refresh(); CP.renderAll && CP.renderAll(); });
+}
+
+/* ===== Compléter les prises existantes (zone, leurre, heure) + sorties sans prise passées ===== */
+let fillPlan = null;
+const normZ = s => strip(String(s || '')).replace(/[^a-z0-9]+/g, ' ').trim();
+function zoneIdFromText(txt, zones) { if (!txt) return null; const t = normZ(txt); const exact = zones.find(z => normZ(z.name) === t); if (exact) return exact.id; const part = zones.find(z => normZ(z.name).includes(t) || t.includes(normZ(z.name))); return part ? part.id : zoneFromLieu(txt, zones); }
+function dateFromCell(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number' && v > 30000 && v < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
+  const s = String(v).trim(); let m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/); if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[1] + '-' + m[2] + '-' + m[3] : null;
+}
+function strataFromText(t) { const s = strip(String(t || '')); if (!s) return ''; if (/surface/.test(s)) return 'surface'; if (/artist|nageur/.test(s)) return 'artist'; if (/souple|fond/.test(s)) return 'souple'; let r = ''; Object.keys(STRATA_KW).forEach(k => { if (!r && STRATA_KW[k].some(w => hasWord(s, w))) r = k; }); return r; }
+function planFill(wb) {
+  const st = CP.state, C = CP.core, plan = { days: [], blanks: [], nz: 0, ns: 0, nh: 0, nc: 0, noDay: 0, badZone: [] };
+  const ws = wb.Sheets['Journées à compléter'];
+  if (ws) { const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null }); rows.slice(1).forEach(r => {
+    const date = dateFromCell(r[0]); if (!date) return; const zt = r[6] != null ? String(r[6]).trim() : '', lt = r[7] != null ? String(r[7]).trim() : '', ht = r[8];
+    if (!zt && !lt && (ht == null || ht === '')) return; const hh = parseHour(ht), zid = zt ? zoneIdFromText(zt, st.zones) : null, sk = strataFromText(lt);
+    if (zt && !zid) plan.badZone.push(zt); const list = st.catches.filter(c => c.date === date); if (!list.length) { plan.noDay++; return; }
+    const ch = []; list.forEach(c => { const o = { c }; if (zid && !c.zone) { o.zone = zid; plan.nz++; } if (sk && c.species === 'Loup' && !c.strata) { o.strata = sk; plan.ns++; } if (hh && (!c.hhmm || c.hourEst)) { o.hhmm = hh; plan.nh++; } if (o.zone || o.strata || o.hhmm) { ch.push(o); } });
+    if (ch.length) plan.days.push({ date, ch }); }); }
+  const wb2 = wb.Sheets['Sorties sans prise'];
+  if (wb2) { const rows = XLSX.utils.sheet_to_json(wb2, { header: 1, raw: true, defval: null }); const seen = new Set((st.blanks || []).map(b => b.date)); rows.slice(1).forEach(r => { const date = dateFromCell(r[0]); if (!date || seen.has(date) || st.catches.some(c => c.date === date)) return; seen.add(date); plan.blanks.push({ date, hhmm: parseHour(r[1]) || '08:00' }); }); }
+  plan.nc = new Set(plan.days.flatMap(d => d.ch.map(o => o.c.id))).size; return plan;
+}
+function initFill() {
+  const inp = $('#fillInput'); if (!inp) return; const prev = $('#fillPreview'), go = $('#btnFillGo');
+  inp.addEventListener('change', async () => {
+    const f = inp.files[0]; if (!f) return; go.disabled = true; fillPlan = null; setTimeout(() => { inp.value = ''; }, 0);
+    try { await loadScript('xlsx.full.min.js'); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); const p = planFill(wb); fillPlan = p;
+      prev.className = ''; prev.innerHTML = '<b>Aperçu</b><ul class="kv"><li>' + p.nc + ' prise' + (p.nc > 1 ? 's' : '') + ' complétée' + (p.nc > 1 ? 's' : '') + ' (' + p.days.length + ' journée' + (p.days.length > 1 ? 's' : '') + ')</li><li>Zones ajoutées : <b>' + p.nz + '</b> · leurres : <b>' + p.ns + '</b> · heures : <b>' + p.nh + '</b></li><li>Sorties sans prise à ajouter : <b>' + p.blanks.length + '</b></li>' + (p.noDay ? '<li class="muted">' + p.noDay + ' date(s) sans prise dans l\'appli (ignorées)</li>' : '') + (p.badZone.length ? '<li class="muted">Zones non reconnues : ' + esc([...new Set(p.badZone)].join(', ')) + '</li>' : '') + '</ul><p class="muted">Seules les cases vides sont remplies. Rien n\'est écrasé.</p>';
+      go.disabled = !(p.nc || p.blanks.length);
+    } catch (e) { prev.className = 'placeholder'; prev.textContent = 'Fichier illisible : ' + e.message; }
+  });
+  go.addEventListener('click', async () => {
+    if (!fillPlan) return; go.disabled = true; const p = fillPlan, C = CP.core, st = CP.state; prev.textContent = 'Application en cours…';
+    for (const d of p.days) for (const o of d.ch) { const c = o.c; if (o.zone) c.zone = o.zone; if (o.strata) c.strata = o.strata; if (o.hhmm) { const [h, m] = o.hhmm.split(':').map(Number); c.hhmm = o.hhmm; c.hourEst = false; c.ts = C.dayStartMs(c.date) + h * 3600000 + m * 60000; c.meteo = null; c.moonAge = C.moonInfo(c.ts).age; } await CP.db.put('prises', c); }
+    let nb = 0; for (const b of p.blanks) { const [h, m] = b.hhmm.split(':').map(Number); if (await CP.addBlank(C.dayStartMs(b.date) + h * 3600000 + m * 60000)) nb++; }
+    st.catches.sort((a, b) => b.ts - a.ts); fillPlan = null; prev.textContent = p.nc + ' prises complétées, ' + nb + ' sorties sans prise ajoutées.'; toast('Prises complétées'); CP.renderAll && CP.renderAll(); CP.enrich && CP.enrich();
+  });
 }
 function initBlanks() {
   const b = $('#btnAddBlank'); if (!b) return; $('#blDate').value = CP.core.dateKey(Date.now() - 86400000);
