@@ -359,3 +359,6 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
 .tidenote{color:var(--muted);font-size:.8rem;margin:8px 0 0}
 .bgrid .bt:last-child:nth-child(odd){grid-column:1/-1}
 .sunrow span{display:inline-flex;align-items:center;gap:6px}.sunrow svg{display:block}
+.bt .ic .fishsvg{display:block;width:280px;max-width:80vw;height:auto;margin:2px auto 6px}
+.bt:has(.fishsvg) .ic{font-size:0;line-height:0}
+.bt:has(.fishsvg) .bn{font-size:1.5rem}
