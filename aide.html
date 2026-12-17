@@ -95,13 +95,12 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 
 <section id="briefing"><h2>3. Briefing : préparer la sortie</h2>
 <p>Deux sous-onglets en haut : <b>Demain</b> (prévisions pour préparer la sortie du lendemain) et <b>Aujourd'hui</b> (conditions du jour). Les deux ont la même présentation.</p>
-<h3>La grille de 6 cases</h3>
-<p>C'est le coup d'œil : six cases, deux par ligne. Touchez une case pour aller au détail.</p>
+<h3>La grille de 5 cases</h3>
+<p>C'est le coup d'œil : cinq cases, deux par ligne. Touchez une case pour aller au détail.</p>
 <table>
 <tr><th>Case</th><th>Ce qu'elle affiche</th><th>Couleur</th></tr>
-<tr><td><b>Vent et pression</b></td><td>Vent à <b>7 h</b> (force, direction, rafales) et pression avec sa tendance (↗ monte, ↘ baisse, → stable).</td><td>Vert, jaune ou rouge selon les règles de sécurité kayak (voir plus bas).</td></tr>
+<tr><td><b>Vent et pression</b></td><td>Vent à <b>7 h</b> (force, direction, rafales) et pression avec sa tendance (flèche vers le haut : monte ; vers le bas : baisse ; horizontale : stable).</td><td>Vert, jaune ou rouge selon les règles de sécurité kayak (voir plus bas).</td></tr>
 <tr><td><b>Température et ciel</b></td><td>Température à 7 h ; ciel : ensoleillé, dégagé, couvert, averses, pluie forte ou orage.</td><td>Rouge si orage ou pluie forte dans la journée, sinon bleu.</td></tr>
-<tr><td><b>Marée</b></td><td>Heure du point le plus bas et du point le plus haut de la journée. Le mot « indice » signale un modèle non calibré.</td><td>Aucune (neutre).</td></tr>
 <tr><td><b>Zones</b></td><td>Les 3 zones les plus favorables, avec vos noms de zones et leurs étoiles. Les zones interdites ce jour-là sont écartées.</td><td>Vert si la meilleure zone a 4 étoiles ou plus, jaune sinon. Rouge si toutes sont déconseillées.</td></tr>
 <tr><td><b>Type de pêche</b></td><td>« À pied » (pêcheur avec canne) si l'embarcation est interdite, sinon « En embarcation » (kayak).</td><td>Vert ; jaune si prudence ; jaune aussi pour « à pied » forcé.</td></tr>
 <tr><td><b>Poisson visé</b></td><td>Loup ou daurade en gros (le plus probable d'après vos prises et la saison), l'autre en plus petit s'il reste crédible.</td><td>Vert.</td></tr>
@@ -116,9 +115,9 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 </ul>
 <h3>Les cartes sous la grille</h3>
 <ul>
-<li><b>Marées et courants du Grau</b> : courbe de la journée et heures clés. C'est un <b>indice</b> : en Méditerranée la marée est faible et le vent et la pression pèsent autant. Voir « Calibrage de la marée ».</li>
+<li><b>Marée et soleil</b> : un bandeau indique si le courant est <b>rentrant</b> (vers l'étang, marée montante) ou <b>sortant</b> (vers la mer), avec l'heure à laquelle il change. Dans « Demain », c'est le courant à 7 h ; dans « Aujourd'hui », celui de maintenant. Dessous, les points bas (début de montée) et hauts (fin de montée) du jour, puis le lever et le coucher du soleil. C'est un <b>indice</b> : en Méditerranée la marée est faible et le vent et la pression pèsent autant.</li>
 <li><b>Eau et lune</b> : température de l'étang si vous l'avez saisie (moins de 24 h), sinon température de la mer à 7 h avec la houle ; phase de la lune et effet sur les courants.</li>
-<li><b>Pics d'activité</b> : aube, crépuscule et étales, avec les heures. L'étoile = aube ou crépuscule qui coïncide avec une étale.</li>
+<li><b>Pics d'activité</b> : aube et crépuscule, avec les heures. L'étoile = aube ou crépuscule qui coïncide avec un changement de courant.</li>
 <li><b>Jours jumeaux</b> : voir « Comprendre les calculs ».</li>
 <li><b>Récap du jour</b> (sous-onglet Aujourd'hui) : même fiche, de l'heure actuelle à 21 h. Bouton « Actualiser ».</li>
 <li><b>Raccourcis</b> : Météo Consult Marine, Windy, Fishing Points, marées La Grande-Motte.</li>
@@ -333,7 +332,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <section id="versions"><h2>12. Historique des versions</h2>
 <table>
 <tr><th>Date</th><th>Nouveautés</th></tr>
-<tr><td>Décembre 2026 (v1.8)</td><td>Un seul jeu d'icônes au trait à la place des émojis ; étoiles remplacées par des étoiles dessinées. Thème clair au contraste conforme (4,5:1), zones tactiles de 44 px, textes d'au moins 12 px. Briefing raccourci : case marée avec les quatre extrêmes du jour, liste de marée supprimée. Carte : réglages repliables. Loup : modèle, couleur et profondeur du leurre. Étoiles de zones avec le nombre de journées. Houle intégrée à la sécurité de l'Espiguette. Jours jumeaux : seuil 70 %, fiabilité mesurée, pastille de saison. Dictée vocale : modèles, couleurs (liste personnalisable avec mots-clés) et profondeur du leurre.</td></tr>
+<tr><td>Décembre 2026 (v1.8)</td><td>Marée simplifiée : bandeau courant rentrant ou sortant, points bas et hauts, lever et coucher du soleil ; courbe et case de la grille supprimées. Un seul jeu d'icônes au trait à la place des émojis ; étoiles remplacées par des étoiles dessinées. Thème clair au contraste conforme (4,5:1), zones tactiles de 44 px, textes d'au moins 12 px. Briefing raccourci : case marée avec les quatre extrêmes du jour, liste de marée supprimée. Carte : réglages repliables. Loup : modèle, couleur et profondeur du leurre. Étoiles de zones avec le nombre de journées. Houle intégrée à la sécurité de l'Espiguette. Jours jumeaux : seuil 70 %, fiabilité mesurée, pastille de saison. Dictée vocale : modèles, couleurs (liste personnalisable avec mots-clés) et profondeur du leurre.</td></tr>
 <tr><td>Décembre 2026 (v1.7)</td><td>Carte : choix de l'espèce (Loup | Daurade | Les deux) et de la période (7 jours | 30 jours | Saison | Tout | menu Année). Points précis avec lettre L/D sur 7 jours, carte de chaleur sur les autres périodes (curseur d'étalement, case « Points »), retrait d'un point mal placé. Chiffres par zone avec loups et daurades, qui suivent vos choix, et années précédentes. La position GPS est relevée à chaque prise (loup et daurade), même quand vous donnez la zone.</td></tr>
 <tr><td>Décembre 2026 (v1.6)</td><td>Carnet : nouvel onglet « Tailles » (moyenne par an sur les maillés, % maillés / non maillés, quand les gros par mois, classes de taille, tendance sur 10 prises). L'Album passe dans Outils à la place de « Saison », retiré.</td></tr>
 <tr><td>Décembre 2026 (v1.5)</td><td>Jours jumeaux : seuil de ressemblance (70 % par défaut, réglable), plan affiché à partir de 3 jours, ligne grise si aucun jour comparable, résultat « 2 loups pris » / poisson barré « Pas de loup ».</td></tr>

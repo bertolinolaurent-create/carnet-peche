@@ -559,6 +559,7 @@ const IC = {
 };
 const ico = (k, s) => SVG(IC[k], s);
 Object.assign(IC, {
+  sunrise: '<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 5v5M9.5 7.5L12 5l2.5 2.5"/>', sunset: '<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 10V5M9.5 7.5L12 10l2.5-2.5"/>',
   calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>',
   play: '<path d="M8 5.5v13l10-6.5z"/>', plus: '<path d="M12 5v14M5 12h14"/>',
@@ -603,8 +604,6 @@ function renderGrid(key, sfx, B, zs) {
   const t2 = tile(sky[2], sky[0], '<span class="bn">' + (m7 && m7.temp != null ? Math.round(m7.temp) + ' °C' : '—') + '</span>', sky[1] + ' · 7 h', 'sky');
   // 3. marée (sans code couleur)
   const ser = B.tt.series || [], lo = ser.length ? ser.reduce((a, b) => b.v < a.v ? b : a) : null, hi = ser.length ? ser.reduce((a, b) => b.v > a.v ? b : a) : null;
-  const exs = (B.tt.extrema || []).slice(0, 4);
-  const t3 = tile('n', ico('wave'), exs.length ? '<span class="tl tl4">' + exs.map(e => '<span>' + ico(e.type === 'high' ? 'up' : 'down', 16) + ' ' + fmtTime(e.t) + '</span>').join('') + '</span>' : '<span class="bn">—</span>', exs.length ? (S.params.tide.calibrated ? 'extrêmes du jour' : 'extrêmes du jour (indice)') : '', 'tide');
   // 4. zones : top 3 (noms exacts), hors zones interdites
   const sf = B.saf; let t4;
   const top = S.zones.filter(z => zs && zs.stars[z.id]).filter(z => { const rule = ({ violet: 'ponton', turquoise: 'vidourle', 'bleu-mer': 'espiguette' })[z.id] || 'kayak'; return !(sf && sf[rule] && sf[rule].level === 'red'); }).sort((a, b) => zs.stars[b.id] - zs.stars[a.id]).slice(0, 3);
@@ -615,15 +614,27 @@ function renderGrid(key, sfx, B, zs) {
   let t5; if (sf) { const lv = sf.kayak.level; t5 = lv === 'red' ? tile('a', ico('walker'), '<span class="bn" style="font-size:18px">À pied</span>', 'embarcation interdite', 'fiche') : tile(lv === 'orange' ? 'a' : 'g', ico('kayak'), '<span class="bn" style="font-size:18px">En embarcation</span>', lv === 'orange' ? 'prudence' : 'ou à pied', 'fiche'); } else t5 = tile('n', ico('walker'), '<span class="bn">—</span>', '', 'fiche');
   // 6. poisson visé
   const fp = fishPriority(key, B), t6 = tile('g', ico('fish'), '<span class="bn">' + fp.first + '</span>', fp.second ? '<span class="second">' + ico('fish', 16) + ' ' + fp.second + '</span>' : '', 'sim', '');
-  box.innerHTML = t1 + t2 + t3 + t4 + t5 + t6;
+  box.innerHTML = t1 + t2 + t4 + t5 + t6;
+}
+function tideCardHtml(key, B, today) {
+  const rows = S.forecast || [], tp = S.params.tide, ex = B.tt.extrema || [];
+  const T = today ? Date.now() : dayStartMs(key) + 7 * 3600000;
+  let ban = '';
+  try {
+    const nx = findExtrema(levelSeries(T - 14 * 3600000, T + 14 * 3600000, 10, tp, rows)).find(x => x.t > T);
+    if (nx) { const rise = nx.type === 'high'; ban = '<div class="tidebanner ' + (rise ? 'in' : 'out') + '">' + ico(rise ? 'up' : 'down', 22) + '<b>' + (rise ? 'Courant rentrant' : 'Courant sortant') + '</b><span>' + (today ? 'jusqu\'à ' : 'à 7 h, jusqu\'à ') + fmtTime(nx.t) + '</span></div>'; }
+  } catch (err) { ban = ''; }
+  const lines = ex.map(x => '<li>' + ico(x.type === 'high' ? 'up' : 'down', 16) + '<span><b>' + (x.type === 'high' ? 'Haute ' : 'Basse ') + fmtTime(x.t) + '</b></span><small>' + (x.type === 'high' ? 'fin de montée' : 'début de montée') + '</small></li>').join('');
+  const sun = B.pk && B.pk.sun ? '<div class="sunrow"><span>' + ico('sunrise', 20) + ' Lever ' + fmtTime(B.pk.sun.sunrise) + '</span><span>' + ico('sunset', 20) + ' Coucher ' + fmtTime(B.pk.sun.sunset) + '</span></div>' : '';
+  return ban + (lines ? '<ul class="tideln">' + lines + '</ul>' : '<p class="muted">Pas assez de variation estimée ce jour.</p>') + sun + (S.params.tide.calibrated ? '' : '<p class="tidenote">Heures estimées, modèle non calibré.</p>');
 }
 function renderDay(key, sfx, lbl, today) {
   const q = id => $('#' + id + sfx), h = parisParts(Date.now()).h, from = today ? Math.min(Math.max(h, 5), 20) : null, B = buildBriefing(key, from);
-  q('tideChart').className = ''; q('tideChart').innerHTML = tideSvg(B.tt) + tideNote(key, lbl);
+  q('tideChart').className = ''; q('tideChart').innerHTML = tideCardHtml(key, B, today);
   const k = B.tt.keys, f = t => t ? fmtTime(t) : '—';
-  q('tideTimes').innerHTML = today && B.cur ? '<li>Courant du Grau maintenant : <b>' + esc(B.cur.sens) + ', ' + B.cur.force + '</b></li>' : '';
+  q('tideTimes').innerHTML = '';
   const mn = B.moon; q('moonBox').className = ''; q('moonBox').innerHTML = moonHtml(mn);
-  q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.map(p => '<li>' + (p.major ? '<span class="pkstar">' + SVG(IC.star, 14) + '</span> ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">Lever ' + fmtTime(B.pk.sun.sunrise) + ' · coucher ' + fmtTime(B.pk.sun.sunset) + '. L\'étoile marque l\'aube ou le crépuscule combiné à un changement de courant.</p>';
+  q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.filter(p => !/^Étale/.test(p.label)).map(p => '<li>' + (p.major ? '<span class="pkstar">' + SVG(IC.star, 14) + '</span> ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">L\'étoile marque l\'aube ou le crépuscule combiné à un changement de courant.</p>';
   const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B, lbl);
   if (q('waterBox')) { q('waterBox').className = ''; q('waterBox').innerHTML = waterHtml(key); }
   renderGrid(key, sfx, B, window.CP && CP.zoneScores ? CP.zoneScores(key) : null);
@@ -646,7 +657,7 @@ function ficheHtml(F) {
   if (!F) return ''; const sf = F.saf, row = (n, o) => o ? '<li>' + dot(o.level) + '<b>' + n + '</b> : ' + esc(o.text) + '</li>' : '';
   return '<div class="fiche"><h3>' + esc(F.title || ('Fiche de demain, ' + fmtDateFr(F.key))) + '</h3><p class="muted">Prévisions ' + (F.range || 'de 5h à 21h') + '</p>' + (F.sum ? '<p>Vent ' + Math.round(F.sum.wind) + ' km/h (rafales ' + Math.round(F.sum.gust) + ') du ' + cardinal(F.sum.dir) + ' · pression ' + Math.round(F.sum.press) + ' hPa' + (F.sum.pressTrend != null ? ' (' + (F.sum.pressTrend >= 0 ? '+' : '') + F.sum.pressTrend.toFixed(1) + ')' : '') + (F.sum.storm ? ' · orage prévu' : '') + '</p>' : '<p class="muted">Pas de météo disponible.</p>') +
     (sf ? '<ul class="kv">' + row('Kayak / annexe', sf.kayak) + row("Plage de l'Espiguette", sf.espiguette) + row('Ponton Grégau', sf.ponton) + row('Canal du Vidourle', sf.vidourle) + '</ul>' : '') +
-    (F.keys ? '<p>Marée (indice) : montée dès <b>' + (F.keys.debutMontee ? fmtTime(F.keys.debutMontee) : '—') + '</b>, haute <b>' + fmtTime(F.keys.finMontee) + '</b>, basse <b>' + (F.keys.basse ? fmtTime(F.keys.basse) : '—') + '</b>.</p>' : '') +
+    (F.keys ? '<p>Marée (indice) : haute <b>' + fmtTime(F.keys.finMontee) + '</b>, basse <b>' + (F.keys.basse ? fmtTime(F.keys.basse) : '—') + '</b>.</p>' : '') +
     '<p>' + esc(F.moon.name) + ' (' + F.moon.illum + ' %), ' + esc(F.moon.tide) + '</p>' + (F.strata ? '<p>Leurre à loup conseillé : <b>' + esc(F.strata.label) + '</b> (' + esc(F.strata.basis) + ').</p>' : '') +
     '<p class="muted">Aide à la décision : vérifiez la météo marine officielle avant de sortir.</p></div>';
 }

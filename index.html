@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=38">
 </head>
 <body>
 
@@ -32,7 +32,7 @@
       <p class="muted" id="fiche-status">Aucune fiche générée. Disponible chaque jour à 17h00.</p>
       <div class="row"><button class="btn" id="btnGenFiche">Générer la fiche J+1</button><button class="btn ghost" id="btnShareFiche">Partager</button></div>
     </div>
-    <div class="card"><h2>Marées &amp; courants du Grau (indice, demain)</h2><div id="tideChart" class="placeholder">Courbe (indice estimé)</div><ul class="kv" id="tideTimes"></ul></div>
+    <div class="card"><h2>Marée et soleil, demain</h2><div id="tideChart" class="placeholder">Courbe (indice estimé)</div><ul class="kv" id="tideTimes"></ul></div>
     <div class="card"><div class="wm"><div id="waterBox" class="placeholder">—</div><div id="moonBox" class="placeholder">—</div></div></div>
     <div class="card"><h2>Pics d'activité (demain)</h2><div id="peaksBox" class="placeholder">—</div></div>
     <div class="card"><h2>Jours jumeaux</h2><p class="muted">Les sorties passées qui ressemblent à demain</p><div id="similarBox" class="placeholder">—</div></div>
@@ -50,7 +50,7 @@
       <div class="daybanner today" id="banToday">Conditions d'aujourd'hui</div>
       <div class="bgrid" id="gridT"></div>
       <div class="card"><h2>Récap du jour</h2><div id="todayBody" class="placeholder">—</div><div class="row"><button class="btn" id="btnRefreshToday">Actualiser</button></div></div>
-      <div class="card"><h2>Marées &amp; courants du Grau (indice, aujourd'hui)</h2><div id="tideChartT" class="placeholder">—</div><ul class="kv" id="tideTimesT"></ul></div>
+      <div class="card"><h2>Marée et soleil, aujourd'hui</h2><div id="tideChartT" class="placeholder">—</div><ul class="kv" id="tideTimesT"></ul></div>
       <div class="card"><div class="wm"><div id="waterBoxT" class="placeholder">—</div><div id="moonBoxT" class="placeholder">—</div></div></div>
       <div class="card"><h2>Pics d'activité (aujourd'hui)</h2><div id="peaksBoxT" class="placeholder">—</div></div>
       <div class="card"><h2>Jours jumeaux d'aujourd'hui</h2><div id="similarBoxT" class="placeholder">—</div></div>
@@ -245,7 +245,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=5"></script>
-<script src="engine.js?v=30"></script>
+<script src="engine.js?v=31"></script>
 <script src="features.js?v=25"></script>
 </body>
 </html>
