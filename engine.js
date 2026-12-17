@@ -689,12 +689,14 @@ function readForm() {
 async function addCatch(f, opts) {
   opts = opts || {}; const now = opts.ts || Date.now(), date = opts.date || dateKey(now), hhmm = opts.hhmm || (pad(parisParts(now).h) + ':' + pad(parisParts(now).mi));
   const ts = opts.ts || catchTs(date, hhmm); let zone = f.zoneId || null, zoneNote = '', lat = null, lon = null;
+  let gpsLater = false;
+  if (zone && opts.gps !== false) gpsLater = true;
   if (!zone && opts.gps !== false) { const pos = await getPosition(); if (pos) { lat = pos.lat; lon = pos.lon; const r = assignZone(pos, S.zones); if (r) { zone = r.zone.id; zoneNote = r.confirm ? 'à confirmer (' + r.dist + ' m)' : ''; } } }
   const wp = weightParams(); let weight = f.weight, weightEst = false;
   if (!(weight > 0)) { const e = estWeightKg(f.species, f.size, wp); if (e != null) { weight = +e.toFixed(3); weightEst = true; } else weight = null; }
   const meteo = meteoAt(S.forecast, ts), sea = seaAt(S.marine, ts), rec = { sea, ts, date, hhmm, species: f.species, size: f.size, weight, weightEst, zone, zoneNote, strata: f.strata || '', bait: f.bait || [], water: f.water, wpt: f.wpt || '', current: f.current || '', notes: f.notes || '',
     sessionId: S.active ? S.active.id : null, meteo: meteo || null, moonAge: moonInfo(ts).age, lat, lon, photoId: (root.CP && root.CP.takePhoto) ? root.CP.takePhoto() : null };
-  rec.id = await db.put('prises', rec); S.catches.unshift(rec); S.catches.sort((a, b) => b.ts - a.ts); S.cal = calibrateWeights(S.catches);
+  rec.id = await db.put('prises', rec); if (gpsLater) getPosition().then(async pos => { if (!pos) return; rec.lat = pos.lat; rec.lon = pos.lon; rec.gpsAcc = Math.round(pos.acc || 0); await db.put('prises', rec); document.dispatchEvent(new CustomEvent('cp:catches')); }).catch(() => {}); S.catches.unshift(rec); S.catches.sort((a, b) => b.ts - a.ts); S.cal = calibrateWeights(S.catches);
   const n = (await db.cfgGet('unsaved', 0)) + 1; await db.cfgSet('unsaved', n); if (n >= 5) toast('💾 ' + n + ' prises non sauvegardées : Outils › Réglages › Sauvegarde');
   document.dispatchEvent(new CustomEvent('cp:catches')); return rec;
 }

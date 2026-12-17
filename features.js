@@ -276,7 +276,7 @@ function renderZones() {
       '<li class="zkw" data-kwfor="' + esc(z.id) + '" hidden><label>Mots-clés vocaux (séparés par des virgules)<input class="field" value="' + esc((z.kw || []).join(', ')) + '"></label>' + (/^z\d+$/.test(z.id) ? '<button class="btn danger small" data-act="delzone">Supprimer cette zone</button>' : '') + '</li>';
   }).join('');
 }
-let map = null, zoneLayer = null, catchLayer = null, base = {}, baseName = 'sat', edit = null, me = null;
+let map = null, zoneLayer = null, catchLayer = null, heatLayer = null, HM = { mode: 'w', sp: 'Loup', spread: 350, pts: false }, base = {}, baseName = 'sat', edit = null, me = null;
 async function ensureMap() {
   if (map) { map.invalidateSize(); return map; }
   loadCss('leaflet.css'); await loadScript('leaflet.js'); const el = $('#map'); el.className = 'map'; el.textContent = '';
@@ -284,7 +284,69 @@ async function ensureMap() {
   base.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagerie © Esri' });
   base.plan = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
   base[baseName].addTo(map); zoneLayer = L.layerGroup().addTo(map); catchLayer = L.layerGroup().addTo(map);
-  map.on('click', onMapClick); drawMap(); return map;
+  heatLayer = makeHeatLayer().addTo(map); await buildHeatBar(); map.on('click', onMapClick); drawMap(); return map;
+}
+/* ---- Carte des prises : 7 jours (points) | 30 jours / saison / tout (chaleur) ---- */
+const spWord = n => HM.sp === 'Daurade' ? 'daurade' + (n > 1 ? 's' : '') : HM.sp === 'both' ? 'prise' + (n > 1 ? 's' : '') : 'loup' + (n > 1 ? 's' : '');
+const HM_LAB = { w: '7 derniers jours', m: '30 derniers jours', s: 'la saison', a: 'tout l\'historique' };
+function heatCatches() {
+  const st = S(), now = Date.now(), np = CP.core.parisParts(now), sy = np.m >= 3 ? np.y : np.y - 1, d0 = sy + '-03-01', d1 = sy + '-12-31';
+  const all = st.catches.filter(c => (HM.sp === 'both' ? (c.species === 'Loup' || c.species === 'Daurade') : c.species === HM.sp) && c.lat != null && c.lon != null && isFinite(c.lat) && isFinite(c.lon));
+  const f = { w: c => c.ts >= now - 7 * 864e5, m: c => c.ts >= now - 30 * 864e5, s: c => c.date >= d0 && c.date <= d1, a: () => true }[HM.mode];
+  return { sel: all.filter(f), withGps: all.length, total: st.catches.length };
+}
+function makeHeatLayer() {
+  const Lay = L.Layer.extend({
+    onAdd(m) { this._m = m; this._c = L.DomUtil.create('canvas', 'heatcv'); this._c.style.pointerEvents = 'none'; m.getPanes().overlayPane.appendChild(this._c); m.on('moveend zoomend resize', this.redraw, this); this.redraw(); },
+    onRemove(m) { m.off('moveend zoomend resize', this.redraw, this); L.DomUtil.remove(this._c); },
+    redraw() {
+      const m = this._m; if (!m || !this._c) return; const sz = m.getSize(), c = this._c; c.width = sz.x; c.height = sz.y; L.DomUtil.setPosition(c, m.containerPointToLayerPoint([0, 0]));
+      const g = c.getContext('2d'); g.clearRect(0, 0, sz.x, sz.y); if (HM.mode === 'w') return;
+      const pts = heatCatches().sel; if (!pts.length) return;
+      const mpp = 156543.03 * Math.cos(m.getCenter().lat * Math.PI / 180) / Math.pow(2, m.getZoom()), R = Math.max(5, Math.min(70, HM.spread / mpp / 2)), w = Math.ceil(sz.x / 2), h = Math.ceil(sz.y / 2), grid = new Float32Array(w * h), R2 = R * R;
+      pts.forEach(p => { const q = m.latLngToContainerPoint([p.lat, p.lon]), px = q.x / 2, py = q.y / 2; if (px < -R || py < -R || px > w + R || py > h + R) return;
+        const x0 = Math.max(0, Math.floor(px - R)), x1 = Math.min(w - 1, Math.ceil(px + R)), y0 = Math.max(0, Math.floor(py - R)), y1 = Math.min(h - 1, Math.ceil(py + R));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const d = ((x - px) * (x - px) + (y - py) * (y - py)) / R2; if (d < 1) { const k = 1 - d; grid[y * w + x] += k * k; } } });
+      let mx = 1e-6; for (let i = 0; i < grid.length; i++) if (grid[i] > mx) mx = grid[i];
+      const off = document.createElement('canvas'); off.width = w; off.height = h; const oc = off.getContext('2d'), im = oc.createImageData(w, h), d = im.data;
+      const ST = [[0, 30, 64, 200], [.25, 0, 190, 230], [.5, 250, 230, 40], [.75, 250, 140, 20], [1, 225, 25, 25]];
+      for (let i = 0; i < grid.length; i++) { const v = grid[i] / mx; if (v < .06) continue; const u = Math.min(1, (v - .06) / .94); let k = 1; while (k < 4 && u > ST[k][0]) k++; const a = ST[k - 1], b = ST[k], t = (u - a[0]) / (b[0] - a[0]), o = i * 4;
+        d[o] = a[1] + (b[1] - a[1]) * t; d[o + 1] = a[2] + (b[2] - a[2]) * t; d[o + 2] = a[3] + (b[3] - a[3]) * t; d[o + 3] = Math.min(200, 60 + v * 260); }
+      oc.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(off, 0, 0, sz.x, sz.y);
+    }
+  });
+  return new Lay();
+}
+function drawCatches() {
+  if (!map || !catchLayer) return; catchLayer.clearLayers(); const r = heatCatches(), st = S();
+  if (heatLayer) heatLayer.redraw();
+  $('#map').classList.toggle('heatmode', HM.mode !== 'w');
+  if (HM.mode === 'w' || HM.pts) r.sel.slice(0, 600).forEach(c => {
+    const z = st.zones.find(q => q.id === c.zone), big = HM.mode === 'w';
+    const col = z ? z.color : '#888', mk = big ? L.marker([c.lat, c.lon], { icon: L.divIcon({ className: 'ptdot', iconSize: [20, 20], iconAnchor: [10, 10], html: '<span style="background:' + esc(col) + '">' + (c.species === 'Daurade' ? 'D' : 'L') + '</span>' }) }) : L.circleMarker([c.lat, c.lon], { radius: 3, color: c.species === 'Daurade' ? '#111' : '#fff', weight: 1, fillColor: col, fillOpacity: 0.95 });
+    mk.bindPopup('<b>' + esc(c.species) + ' ' + (c.size || '?') + ' cm</b><br>' + esc(z ? z.name : 'sans zone') + ' · ' + CP.core.fmtDateFr(c.date) + (c.hhmm ? ' ' + esc(c.hhmm) : '') + '<br><button type="button" class="btn ghost small" data-rmpt="' + c.id + '">Retirer ce point de la carte</button>');
+    mk.on('popupopen', e => { const b = e.popup.getElement().querySelector('[data-rmpt]'); if (b) b.onclick = async () => { c.lat = null; c.lon = null; await CP.db.put('prises', c); map.closePopup(); drawMap(); toast('Point retiré (la prise est conservée).'); }; });
+    mk.addTo(catchLayer);
+  });
+  const inf = $('#heatInfo'); if (inf) inf.textContent = r.sel.length ? r.sel.length + ' ' + spWord(r.sel.length) + ' avec position sur ' + HM_LAB[HM.mode] + (HM.mode === 'w' ? '. Touchez un point.' : HM.mode === 'm' ? ' : où ça mord en ce moment.' : HM.mode === 'a' ? ' : vos endroits favoris.' : '.') : 'Aucun' + (HM.sp === 'Daurade' ? 'e daurade' : HM.sp === 'both' ? 'e prise' : ' loup') + ' avec position sur ' + HM_LAB[HM.mode] + '. Les prises enregistrées dans l\'appli avec la localisation autorisée apparaissent ici.';
+  const lg = $('#heatLeg'); if (lg) lg.hidden = HM.mode === 'w';
+}
+async function buildHeatBar() {
+  if ($('#heatBar')) return; HM.spread = await CP.db.cfgGet('heatSpread', 350);
+  const bar = document.createElement('div'); bar.id = 'heatBar'; bar.className = 'heatbar';
+  bar.innerHTML = '<div class="simseg" id="heatSp" role="group" aria-label="Espèce"><button type="button" class="on" data-hsp="Loup">Loup</button><button type="button" data-hsp="Daurade">Daurade</button><button type="button" data-hsp="both">Les deux</button></div>' + '<div class="simseg" id="heatSeg" role="group" aria-label="Période"><button type="button" class="on" data-hm="w">7 jours</button><button type="button" data-hm="m">30 jours</button><button type="button" data-hm="s">Saison</button><button type="button" data-hm="a">Tout</button></div>' +
+    '<label class="heatopt"><input type="checkbox" id="heatCnt"> Chiffres par zone</label><label class="heatopt" id="heatPtsL"><input type="checkbox" id="heatPts"> Points</label>' +
+    '<label class="heatopt heatspr" id="heatSprL">Étalement <input type="range" id="heatSpr" min="100" max="600" step="50" value="' + HM.spread + '"></label>' +
+    '<div class="heatleg" id="heatLeg" hidden><span>Moins de prises</span><i></i><span>Plus de prises</span></div><div class="muted" id="heatInfo"></div>';
+  const m = $('#map'); m.parentNode.insertBefore(bar, m);
+  const upd = () => { $('#heatPtsL').hidden = $('#heatSprL').hidden = HM.mode === 'w'; };
+  bar.querySelectorAll('[data-hm]').forEach(b => b.onclick = () => { HM.mode = b.dataset.hm; HM.pts = false; $('#heatPts').checked = false; bar.querySelectorAll('[data-hm]').forEach(x => x.classList.toggle('on', x === b)); upd(); drawCatches(); });
+  bar.querySelectorAll('[data-hsp]').forEach(b => b.onclick = () => { HM.sp = b.dataset.hsp; bar.querySelectorAll('[data-hsp]').forEach(x => x.classList.toggle('on', x === b)); drawCatches(); });
+  $('#heatCnt').onchange = e => $('#map').classList.toggle('nocount', !e.target.checked); $('#map').classList.add('nocount');
+  $('#heatPts').onchange = e => { HM.pts = e.target.checked; drawCatches(); };
+  $('#heatSpr').oninput = e => { HM.spread = +e.target.value; if (heatLayer) heatLayer.redraw(); };
+  $('#heatSpr').onchange = () => CP.db.cfgSet('heatSpread', HM.spread);
+  upd();
 }
 function drawMap() {
   if (!map) return; zoneLayer.clearLayers(); catchLayer.clearLayers(); const st = S(), pts = [];
@@ -293,15 +355,18 @@ function drawMap() {
     else { L.circleMarker([z.lat, z.lon], { radius: 11, color: z.color, weight: 3, dashArray: '4 3', fillOpacity: 0.25 }).bindTooltip(z.name + (z.provisional ? ' (à positionner)' : '')).addTo(zoneLayer); pts.push([z.lat, z.lon]); }
   });
   /* Chiffre « loups de la saison » au centre de chaque zone (1er mars → 31 décembre ; jusqu'à fin février on garde la saison précédente) */
-  const nowP = CP.core.parisParts(Date.now()), sy = nowP.m >= 3 ? nowP.y : nowP.y - 1, d0 = sy + '-03-01', d1 = sy + '-12-31', cnt = {}; let noZone = 0, tot = 0;
-  st.catches.forEach(c => { if (c.species !== 'Loup' || c.date < d0 || c.date > d1) return; tot++; if (c.zone && st.zones.some(z => z.id === c.zone)) cnt[c.zone] = (cnt[c.zone] || 0) + 1; else noZone++; });
+  const nowP = CP.core.parisParts(Date.now()), sy = nowP.m >= 3 ? nowP.y : nowP.y - 1, d0 = sy + '-03-01', d1 = sy + '-12-31', cnt = {}, tt = { Loup: 0, Daurade: 0 }, noZ = { Loup: 0, Daurade: 0 };
+  st.catches.forEach(c => { if ((c.species !== 'Loup' && c.species !== 'Daurade') || c.date < d0 || c.date > d1) return; tt[c.species]++; if (c.zone && st.zones.some(z => z.id === c.zone)) { const o = cnt[c.zone] || (cnt[c.zone] = { Loup: 0, Daurade: 0 }); o[c.species]++; } else noZ[c.species]++; });
   st.zones.forEach(z => {
-    const n = cnt[z.id] || 0, hex = String(z.color || '#888').replace('#', ''), lum = hex.length === 6 ? (0.299 * parseInt(hex.slice(0, 2), 16) + 0.587 * parseInt(hex.slice(2, 4), 16) + 0.114 * parseInt(hex.slice(4, 6), 16)) : 0, ink = lum > 150 ? '#0f172a' : '#ffffff';
-    L.marker([z.lat, z.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'zcount' + (n ? '' : ' zero'), iconSize: [44, 44], iconAnchor: [22, 22], html: '<span style="background:' + esc(z.color) + ';color:' + ink + '">' + n + '</span>' }) }).addTo(zoneLayer);
+    const o = cnt[z.id] || { Loup: 0, Daurade: 0 }, hex = String(z.color || '#888').replace('#', ''), lum = hex.length === 6 ? (0.299 * parseInt(hex.slice(0, 2), 16) + 0.587 * parseInt(hex.slice(2, 4), 16) + 0.114 * parseInt(hex.slice(4, 6), 16)) : 0, ink = lum > 150 ? '#0f172a' : '#ffffff';
+    const rows = ['Loup', 'Daurade'].filter(k => o[k] > 0), none = !rows.length;
+    const html = none ? '<span style="background:' + esc(z.color) + ';color:' + ink + '">0</span>' : '<span class="zc" style="background:' + esc(z.color) + ';color:' + ink + '">' + rows.map(k => '<i><em>' + k + '</em><b>' + o[k] + '</b></i>').join('') + '</span>';
+    const w = none ? 44 : 80, h = none ? 44 : rows.length * 18 + 8;
+    L.marker([z.lat, z.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'zcount' + (none ? ' zero' : ''), iconSize: [w, h], iconAnchor: [w / 2, h / 2], html }) }).addTo(zoneLayer);
   });
   let cap = $('#mapCaption'); if (!cap) { cap = document.createElement('p'); cap.id = 'mapCaption'; cap.className = 'muted'; $('#map').parentNode.insertBefore(cap, $('#map').nextSibling); }
-  cap.textContent = '🐟 Chiffres = loups pris du 1er mars au 31 décembre ' + sy + ' (' + tot + ' au total' + (noZone ? ', dont ' + noZone + ' sans zone' : '') + ').';
-  st.catches.filter(c => c.lat != null && c.lon != null).slice(0, 300).forEach(c => { const z = st.zones.find(q => q.id === c.zone); L.circleMarker([c.lat, c.lon], { radius: 5, color: '#fff', weight: 1, fillColor: z ? z.color : '#888', fillOpacity: 0.95 }).bindPopup(esc(c.species) + ' ' + c.size + ' cm · ' + CP.core.fmtDateFr(c.date)).addTo(catchLayer); });
+  cap.textContent = '🐟 Chiffres = prises du 1er mars au 31 décembre ' + sy + ' : ' + tt.Loup + ' loup' + (tt.Loup > 1 ? 's' : '') + (noZ.Loup ? ' (dont ' + noZ.Loup + ' sans zone)' : '') + ', ' + tt.Daurade + ' daurade' + (tt.Daurade > 1 ? 's' : '') + (noZ.Daurade ? ' (dont ' + noZ.Daurade + ' sans zone)' : '') + '.';
+  drawCatches();
   if (!drawMap.fitted && pts.length) { drawMap.fitted = true; map.fitBounds(L.latLngBounds(pts).pad(0.15)); }
 }
 function tools(html) { $('#mapTools').innerHTML = html || ''; $('#mapTools').hidden = !html; }
@@ -351,7 +416,7 @@ function setupMap() {
     else if (b.dataset.act === 'delzone') { if (confirm('Supprimer la zone « ' + z.name + ' » ? Les prises déjà classées gardent leur zone.')) await CP.saveZones(S().zones.filter(q => q.id !== id)); }
   });
   list.addEventListener('change', async e => { const li = e.target.closest('[data-kwfor]'); if (!li) return; const kw = e.target.value.split(',').map(x => x.trim()).filter(Boolean); await CP.saveZones(S().zones.map(z => z.id === li.dataset.kwfor ? Object.assign({}, z, { kw }) : z)); toast('Mots-clés enregistrés'); });
-  CP.zonesUI = renderZones; CP.zoneScores = zoneScores; CP.onRender.push(() => { renderZones(); drawMap(); });
+  CP.getMap = () => map; CP.zonesUI = renderZones; CP.zoneScores = zoneScores; CP.onRender.push(() => { renderZones(); drawMap(); });
 }
 
 /* =====================================================================
