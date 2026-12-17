@@ -302,3 +302,8 @@ details.sim summary::-webkit-details-marker{display:none}
 .zcount span.zc i{gap:6px;text-align:left}
 .ptdot{background:none;border:0}
 .ptdot span{display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:2px solid #fff;color:#fff;font:700 11px/1 system-ui,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.6);text-shadow:0 0 2px rgba(0,0,0,.7)}
+.simseg select#heatYear{flex:1;min-width:0;padding:8px 4px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:14px;text-align:center}
+.simseg select#heatYear.on{background:color-mix(in srgb,var(--accent) 18%,transparent);border-color:var(--accent);color:var(--accent)}
+.heatbar #heatSeg{gap:4px}
+.heatbar #heatSeg button{font-size:13px;padding:8px 2px;white-space:nowrap}
+.heatbar #heatSeg select#heatYear{font-size:13px;padding:8px 0;flex:1.2;appearance:none;-webkit-appearance:none;text-align:center;text-align-last:center}

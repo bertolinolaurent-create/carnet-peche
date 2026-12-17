@@ -276,7 +276,7 @@ function renderZones() {
       '<li class="zkw" data-kwfor="' + esc(z.id) + '" hidden><label>Mots-clés vocaux (séparés par des virgules)<input class="field" value="' + esc((z.kw || []).join(', ')) + '"></label>' + (/^z\d+$/.test(z.id) ? '<button class="btn danger small" data-act="delzone">Supprimer cette zone</button>' : '') + '</li>';
   }).join('');
 }
-let map = null, zoneLayer = null, catchLayer = null, heatLayer = null, HM = { mode: 'w', sp: 'Loup', spread: 350, pts: false }, base = {}, baseName = 'sat', edit = null, me = null;
+let map = null, zoneLayer = null, catchLayer = null, heatLayer = null, HM = { mode: 'w', year: null, sp: 'Loup', spread: 350, pts: false }, base = {}, baseName = 'sat', edit = null, me = null;
 async function ensureMap() {
   if (map) { map.invalidateSize(); return map; }
   loadCss('leaflet.css'); await loadScript('leaflet.js'); const el = $('#map'); el.className = 'map'; el.textContent = '';
@@ -288,11 +288,12 @@ async function ensureMap() {
 }
 /* ---- Carte des prises : 7 jours (points) | 30 jours / saison / tout (chaleur) ---- */
 const spWord = n => HM.sp === 'Daurade' ? 'daurade' + (n > 1 ? 's' : '') : HM.sp === 'both' ? 'prise' + (n > 1 ? 's' : '') : 'loup' + (n > 1 ? 's' : '');
+const hmLab = () => HM.mode === 'y' ? 'l\'année ' + HM.year : HM_LAB[HM.mode];
 const HM_LAB = { w: '7 derniers jours', m: '30 derniers jours', s: 'la saison', a: 'tout l\'historique' };
 function heatCatches() {
   const st = S(), now = Date.now(), np = CP.core.parisParts(now), sy = np.m >= 3 ? np.y : np.y - 1, d0 = sy + '-03-01', d1 = sy + '-12-31';
   const all = st.catches.filter(c => (HM.sp === 'both' ? (c.species === 'Loup' || c.species === 'Daurade') : c.species === HM.sp) && c.lat != null && c.lon != null && isFinite(c.lat) && isFinite(c.lon));
-  const f = { w: c => c.ts >= now - 7 * 864e5, m: c => c.ts >= now - 30 * 864e5, s: c => c.date >= d0 && c.date <= d1, a: () => true }[HM.mode];
+  const f = { w: c => c.ts >= now - 7 * 864e5, m: c => c.ts >= now - 30 * 864e5, s: c => c.date >= d0 && c.date <= d1, a: () => true, y: c => String(c.date || '').slice(0, 4) === String(HM.year) }[HM.mode];
   return { sel: all.filter(f), withGps: all.length, total: st.catches.length };
 }
 function makeHeatLayer() {
@@ -328,20 +329,23 @@ function drawCatches() {
     mk.on('popupopen', e => { const b = e.popup.getElement().querySelector('[data-rmpt]'); if (b) b.onclick = async () => { c.lat = null; c.lon = null; await CP.db.put('prises', c); map.closePopup(); drawMap(); toast('Point retiré (la prise est conservée).'); }; });
     mk.addTo(catchLayer);
   });
-  const inf = $('#heatInfo'); if (inf) inf.textContent = r.sel.length ? r.sel.length + ' ' + spWord(r.sel.length) + ' avec position sur ' + HM_LAB[HM.mode] + (HM.mode === 'w' ? '. Touchez un point.' : HM.mode === 'm' ? ' : où ça mord en ce moment.' : HM.mode === 'a' ? ' : vos endroits favoris.' : '.') : 'Aucun' + (HM.sp === 'Daurade' ? 'e daurade' : HM.sp === 'both' ? 'e prise' : ' loup') + ' avec position sur ' + HM_LAB[HM.mode] + '. Les prises enregistrées dans l\'appli avec la localisation autorisée apparaissent ici.';
+  const inf = $('#heatInfo'); if (inf) inf.textContent = r.sel.length ? r.sel.length + ' ' + spWord(r.sel.length) + ' avec position sur ' + hmLab() + (HM.mode === 'w' ? '. Touchez un point.' : HM.mode === 'y' ? '.' : HM.mode === 'm' ? ' : où ça mord en ce moment.' : HM.mode === 'a' ? ' : vos endroits favoris.' : '.') : 'Aucun' + (HM.sp === 'Daurade' ? 'e daurade' : HM.sp === 'both' ? 'e prise' : ' loup') + ' avec position sur ' + hmLab() + '. Les prises enregistrées dans l\'appli avec la localisation autorisée apparaissent ici.';
   const lg = $('#heatLeg'); if (lg) lg.hidden = HM.mode === 'w';
 }
 async function buildHeatBar() {
   if ($('#heatBar')) return; HM.spread = await CP.db.cfgGet('heatSpread', 350);
   const bar = document.createElement('div'); bar.id = 'heatBar'; bar.className = 'heatbar';
-  bar.innerHTML = '<div class="simseg" id="heatSp" role="group" aria-label="Espèce"><button type="button" class="on" data-hsp="Loup">Loup</button><button type="button" data-hsp="Daurade">Daurade</button><button type="button" data-hsp="both">Les deux</button></div>' + '<div class="simseg" id="heatSeg" role="group" aria-label="Période"><button type="button" class="on" data-hm="w">7 jours</button><button type="button" data-hm="m">30 jours</button><button type="button" data-hm="s">Saison</button><button type="button" data-hm="a">Tout</button></div>' +
+  bar.innerHTML = '<div class="simseg" id="heatSp" role="group" aria-label="Espèce"><button type="button" class="on" data-hsp="Loup">Loup</button><button type="button" data-hsp="Daurade">Daurade</button><button type="button" data-hsp="both">Les deux</button></div>' + '<div class="simseg" id="heatSeg" role="group" aria-label="Période"><button type="button" class="on" data-hm="w">7 jours</button><button type="button" data-hm="m">30 jours</button><button type="button" data-hm="s">Saison</button><button type="button" data-hm="a">Tout</button><select id="heatYear" aria-label="Année"></select></div>' +
     '<label class="heatopt"><input type="checkbox" id="heatCnt"> Chiffres par zone</label><label class="heatopt" id="heatPtsL"><input type="checkbox" id="heatPts"> Points</label>' +
     '<label class="heatopt heatspr" id="heatSprL">Étalement <input type="range" id="heatSpr" min="100" max="600" step="50" value="' + HM.spread + '"></label>' +
     '<div class="heatleg" id="heatLeg" hidden><span>Moins de prises</span><i></i><span>Plus de prises</span></div><div class="muted" id="heatInfo"></div>';
   const m = $('#map'); m.parentNode.insertBefore(bar, m);
+  const ys = [...new Set(S().catches.map(c => String(c.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse(), sel = $('#heatYear');
+  sel.innerHTML = '<option value="">Année</option>' + ys.map(y => '<option value="' + y + '">' + y + '</option>').join('');
+  sel.onchange = () => { if (!sel.value) return; HM.mode = 'y'; HM.year = sel.value; HM.pts = false; $('#heatPts').checked = false; bar.querySelectorAll('[data-hm]').forEach(x => x.classList.remove('on')); sel.classList.add('on'); upd(); drawMap(); };
   const upd = () => { $('#heatPtsL').hidden = $('#heatSprL').hidden = HM.mode === 'w'; };
-  bar.querySelectorAll('[data-hm]').forEach(b => b.onclick = () => { HM.mode = b.dataset.hm; HM.pts = false; $('#heatPts').checked = false; bar.querySelectorAll('[data-hm]').forEach(x => x.classList.toggle('on', x === b)); upd(); drawCatches(); });
-  bar.querySelectorAll('[data-hsp]').forEach(b => b.onclick = () => { HM.sp = b.dataset.hsp; bar.querySelectorAll('[data-hsp]').forEach(x => x.classList.toggle('on', x === b)); drawCatches(); });
+  bar.querySelectorAll('[data-hm]').forEach(b => b.onclick = () => { HM.mode = b.dataset.hm; HM.pts = false; sel.value = ''; sel.classList.remove('on'); $('#heatPts').checked = false; bar.querySelectorAll('[data-hm]').forEach(x => x.classList.toggle('on', x === b)); upd(); drawMap(); });
+  bar.querySelectorAll('[data-hsp]').forEach(b => b.onclick = () => { HM.sp = b.dataset.hsp; bar.querySelectorAll('[data-hsp]').forEach(x => x.classList.toggle('on', x === b)); drawMap(); });
   $('#heatCnt').onchange = e => $('#map').classList.toggle('nocount', !e.target.checked); $('#map').classList.add('nocount');
   $('#heatPts').onchange = e => { HM.pts = e.target.checked; drawCatches(); };
   $('#heatSpr').oninput = e => { HM.spread = +e.target.value; if (heatLayer) heatLayer.redraw(); };
@@ -356,16 +360,18 @@ function drawMap() {
   });
   /* Chiffre « loups de la saison » au centre de chaque zone (1er mars → 31 décembre ; jusqu'à fin février on garde la saison précédente) */
   const nowP = CP.core.parisParts(Date.now()), sy = nowP.m >= 3 ? nowP.y : nowP.y - 1, d0 = sy + '-03-01', d1 = sy + '-12-31', cnt = {}, tt = { Loup: 0, Daurade: 0 }, noZ = { Loup: 0, Daurade: 0 };
-  st.catches.forEach(c => { if ((c.species !== 'Loup' && c.species !== 'Daurade') || c.date < d0 || c.date > d1) return; tt[c.species]++; if (c.zone && st.zones.some(z => z.id === c.zone)) { const o = cnt[c.zone] || (cnt[c.zone] = { Loup: 0, Daurade: 0 }); o[c.species]++; } else noZ[c.species]++; });
+  const nowT = Date.now(), inP = { w: c => c.ts >= nowT - 7 * 864e5, m: c => c.ts >= nowT - 30 * 864e5, s: c => c.date >= d0 && c.date <= d1, a: () => true, y: c => String(c.date || '').slice(0, 4) === String(HM.year) }[HM.mode], spList = HM.sp === 'both' ? ['Loup', 'Daurade'] : [HM.sp];
+  st.catches.forEach(c => { if (spList.indexOf(c.species) < 0 || !inP(c)) return; tt[c.species]++; if (c.zone && st.zones.some(z => z.id === c.zone)) { const o = cnt[c.zone] || (cnt[c.zone] = { Loup: 0, Daurade: 0 }); o[c.species]++; } else noZ[c.species]++; });
   st.zones.forEach(z => {
     const o = cnt[z.id] || { Loup: 0, Daurade: 0 }, hex = String(z.color || '#888').replace('#', ''), lum = hex.length === 6 ? (0.299 * parseInt(hex.slice(0, 2), 16) + 0.587 * parseInt(hex.slice(2, 4), 16) + 0.114 * parseInt(hex.slice(4, 6), 16)) : 0, ink = lum > 150 ? '#0f172a' : '#ffffff';
-    const rows = ['Loup', 'Daurade'].filter(k => o[k] > 0), none = !rows.length;
+    const rows = spList.filter(k => o[k] > 0), none = !rows.length;
     const html = none ? '<span style="background:' + esc(z.color) + ';color:' + ink + '">0</span>' : '<span class="zc" style="background:' + esc(z.color) + ';color:' + ink + '">' + rows.map(k => '<i><em>' + k + '</em><b>' + o[k] + '</b></i>').join('') + '</span>';
     const w = none ? 44 : 80, h = none ? 44 : rows.length * 18 + 8;
     L.marker([z.lat, z.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'zcount' + (none ? ' zero' : ''), iconSize: [w, h], iconAnchor: [w / 2, h / 2], html }) }).addTo(zoneLayer);
   });
   let cap = $('#mapCaption'); if (!cap) { cap = document.createElement('p'); cap.id = 'mapCaption'; cap.className = 'muted'; $('#map').parentNode.insertBefore(cap, $('#map').nextSibling); }
-  cap.textContent = '🐟 Chiffres = prises du 1er mars au 31 décembre ' + sy + ' : ' + tt.Loup + ' loup' + (tt.Loup > 1 ? 's' : '') + (noZ.Loup ? ' (dont ' + noZ.Loup + ' sans zone)' : '') + ', ' + tt.Daurade + ' daurade' + (tt.Daurade > 1 ? 's' : '') + (noZ.Daurade ? ' (dont ' + noZ.Daurade + ' sans zone)' : '') + '.';
+  const part = k => tt[k] + ' ' + k.toLowerCase() + (tt[k] > 1 ? 's' : '') + (noZ[k] ? ' (dont ' + noZ[k] + ' sans zone)' : '');
+  cap.textContent = '🐟 Chiffres par zone = ' + spList.map(part).join(' et ') + ' sur ' + (HM.mode === 's' ? 'la saison (1er mars au 31 décembre ' + sy + ')' : hmLab()) + '.';
   drawCatches();
   if (!drawMap.fitted && pts.length) { drawMap.fitted = true; map.fitBounds(L.latLngBounds(pts).pad(0.15)); }
 }
