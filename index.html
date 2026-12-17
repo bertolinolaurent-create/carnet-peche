@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="style.css?v=37">
 </head>
 <body>
 
@@ -211,6 +211,7 @@
         <div class="grid2"><label>Seuil « gros » loup (cm)<input id="setBigLoup" class="field" type="number" min="20" max="120" value="45"></label><label>Seuil « gros » daurade (cm)<input id="setBigDaurade" class="field" type="number" min="20" max="120" value="30"></label></div>
         <p class="muted">Sert aux statistiques de l'onglet Carnet › Tailles (part de gros poissons par mois).</p>
       </div>
+      <div class="card"><h2>Mes leurres et couleurs</h2><p class="muted">Les mots que vous dites à voix haute pour désigner un modèle ou une couleur (par exemple « yoyo » pour Yo-Zuri). La dictée les reconnaît pour une prise de loup.</p><div id="lureCfg"></div></div>
       <div class="card"><h2>Calibrage de la marée</h2>
         <p class="muted" id="calibState">Modèle non calibré.</p>
         <p class="muted">Importez un fichier de mesures du marégraphe de <b>Port-Camargue</b> (site data.shom.fr, REFMAR, station 804) : 1 à 3 mois de données horaires. L'appli ajuste le modèle sur ces mesures (connexion requise pour la pression).</p>
@@ -244,7 +245,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=5"></script>
-<script src="engine.js?v=29"></script>
-<script src="features.js?v=24"></script>
+<script src="engine.js?v=30"></script>
+<script src="features.js?v=25"></script>
 </body>
 </html>

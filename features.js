@@ -40,8 +40,19 @@ const prep = text => convertWords(strip(text).replace(/-/g, ' ').replace(/°/g, 
 const STRATA_KW = { surface: ['stickbait', 'stick bait', 'popper', 'sammy', 'asturie'], artist: ['artist', 'poisson nageur', 'pn', 'jerkbait', 'jerk bait', 'minnow'], souple: ['souple', 'shad', 'slug', 'grattage', 'fond'] };
 const SPECIES_RE = [['Loup', /(^|[^a-z])(loups?|bars?)($|[^a-z])/], ['Daurade', /(^|[^a-z])(daurades?|dorades?|dodos?)($|[^a-z])/], ['Seiche', /(^|[^a-z])seiches?($|[^a-z])/]];
 
-function parseCatch(text, zones) {
-  const t = prep(text), r = { species: null, size: null, weight: null, zoneId: '', zoneName: '', strata: '', bait: [], water: null, wpt: '', heard: t };
+const DEF_LURES = {
+  models: [{ name: 'Patchinko', kw: ['patchinko', 'patchinco', 'patchinko 2'] }, { name: 'Asturie', kw: ['asturie', 'asturies'] }, { name: 'Dynastic', kw: ['dynastic', 'dynastique'] }, { name: 'Yo-Zuri', kw: ['yozuri', 'yo zuri', 'yoyo', 'yo yo', 'yozouri'] }, { name: 'Mister Joe', kw: ['mister joe', 'mr joe', 'mistere joe', 'mister jo'] }, { name: 'Artist', kw: ['artist'] }, { name: 'Chihuahua', kw: ['chihuahua', 'chiwawa', 'chihuahuas'] }],
+  colors: [{ name: 'Blanc', kw: ['blanc'] }, { name: 'Ghost', kw: ['ghost', 'goste'] }, { name: 'Transparent', kw: ['transparent'] }, { name: 'Bleu', kw: ['bleu'] }, { name: 'Jaune fluo', kw: ['jaune fluo'] }, { name: 'Vert', kw: ['vert'] }, { name: 'Sardine', kw: ['sardine'] }, { name: 'Maquereau', kw: ['maquereau'] }, { name: 'Brillant', kw: ['brillant'] }, { name: 'Nacré', kw: ['nacre', 'nacré'] }, { name: 'Pearl', kw: ['pearl', 'perle', 'peurl'] }, { name: 'Lemon', kw: ['lemon', 'citron'] }]
+};
+const getLures = () => { const x = (S().extras || {}).lures; return x && x.models && x.colors ? x : DEF_LURES; };
+function matchList(t, list, many) {
+  const items = []; list.forEach(it => [it.name].concat(it.kw || []).forEach(k => { const kk = prep(k); if (kk) items.push([kk, it.name]); })); items.sort((a, b) => b[0].length - a[0].length);
+  const found = []; let rest = ' ' + t + ' ';
+  items.forEach(([kk, name]) => { const re = new RegExp('(^|[^a-z0-9])' + escRe(kk) + '(?=$|[^a-z0-9])'); const m = re.exec(rest); if (m && !found.some(x => x.name === name)) { found.push({ name, idx: m.index }); rest = rest.slice(0, m.index + m[1].length) + ' '.repeat(kk.length) + rest.slice(m.index + m[1].length + kk.length); } });
+  found.sort((a, b) => a.idx - b.idx); return many ? found.map(x => x.name) : (found[0] ? [found[0].name] : []);
+}
+function parseCatch(text, zones, lures) {
+  const t = prep(text), r = { species: null, size: null, weight: null, zoneId: '', zoneName: '', strata: '', bait: [], water: null, wpt: '', lureModel: '', lureColor: '', depthM: null, heard: t };
   let best = Infinity; SPECIES_RE.forEach(([n, re]) => { const m = re.exec(t); if (m && m.index < best) { best = m.index; r.species = n; } });
   let m = /(\d+(?:\.\d+)?)\s*(?:cm|centimetres?)(?![a-z])/.exec(t) || /\btaille\s*(?:de\s*)?(\d+(?:\.\d+)?)/.exec(t); if (m) r.size = parseFloat(m[1]);
   m = /\b(?:point|waypoint|wpt|marque|mark)\s*(?:numero\s*|n\s*)?(\d{1,4})\b/.exec(t); if (m) r.wpt = m[1].padStart(3, '0');
@@ -50,9 +61,14 @@ function parseCatch(text, zones) {
   m = /\b(?:poids|pese|pesait|pesant)\s*(?:de\s*)?(\d+(?:\.\d+)?)\s*(kg|kilos?|grammes?|g)?\b/.exec(t) || /(\d+(?:\.\d+)?)\s*(kg|kilos?)\b/.exec(t);
   if (m) { let v = parseFloat(m[1]); const u = m[2] || ''; if (/^g/.test(u) || (!u && v > 20)) v /= 1000; r.weight = +v.toFixed(3); }
   if (r.size == null && r.species) {            // secours : un nombre isolé plausible
-    const re = /(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)/g; let x; while ((x = re.exec(t))) { const before = t.slice(0, x.index).split(' ').pop(); const v = parseFloat(x[1]); if (v >= 10 && v <= 90 && !/^(point|eau|poids|wpt|waypoint|numero|marque|mark|n)$/.test(before) && !new RegExp('^\\s*(degres|kg|kilos?|g)\\b').test(t.slice(x.index + x[0].length))) { r.size = v; break; } }
+    const re = /(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)/g; let x; while ((x = re.exec(t))) { const before = t.slice(0, x.index).split(' ').pop(); const v = parseFloat(x[1]); if (v >= 10 && v <= 90 && !/^(point|eau|poids|wpt|waypoint|numero|marque|mark|n|prof|profondeur|metre|metres|de|d)$/.test(before) && !new RegExp('^\\s*(degres|kg|kilos?|g)\\b').test(t.slice(x.index + x[0].length))) { r.size = v; break; } }
   }
   if (r.species === 'Loup') { let bi = Infinity; Object.keys(STRATA_KW).forEach(k => STRATA_KW[k].forEach(w => { const re = new RegExp('(^|[^a-z0-9])' + escRe(w) + '($|[^a-z0-9])').exec(t); if (re && re.index < bi) { bi = re.index; r.strata = k; } })); }
+  if (r.species === 'Loup') {
+    const lu = lures || DEF_LURES; r.lureModel = matchList(t, lu.models, false)[0] || ''; r.lureColor = matchList(t, lu.colors, true).join(' / ');
+    m = /\bprof(?:ondeur)?\s*(?:de\s*|d\s*)?(\d+(?:\.\d+)?)(?:\s*(metres?|m|centimetres?|cm)\b)?(?:\s+(\d{1,2})\b)?/.exec(t) || /(\d+(?:\.\d+)?)\s*(metres?)\b(?:\s+(\d{1,2})\b)?/.exec(t);
+    if (m) { let v = parseFloat(m[1]); const u = m[2] || ''; if (/^c/.test(u)) v /= 100; else if (m[3] && /^m/.test(u)) v += m[3].length === 1 ? +m[3] / 10 : +m[3] / 100; if (v > 0 && v <= 10) r.depthM = +v.toFixed(2); }
+  }
   if (r.species === 'Daurade') { if (/(^|[^a-z])crabes?($|[^a-z])/.test(t)) r.bait.push('crabe'); if (/(^|[^a-z])(vers?|arenicoles?|nereis)($|[^a-z])/.test(t)) r.bait.push('vers'); }
   let bl = 0; (zones || []).forEach(z => (z.kw || []).concat([z.name]).forEach(k => { const kk = prep(k); if (kk && kk.length > bl && hasWord(t, kk)) { bl = kk.length; r.zoneId = z.id; r.zoneName = z.name; } }));
   return r;
@@ -176,14 +192,15 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigat
    3. DICTÉE VOCALE
    ===================================================================== */
 function fillForm(r) {
+  ['fLureModel', 'fLureColor', 'fDepth'].forEach(id => { const e = $('#' + id); if (e) e.value = ''; });
   const set = (id, v) => { const e = $('#' + id); if (e && v != null && v !== '') { e.value = v; e.classList.add('filled'); setTimeout(() => e.classList.remove('filled'), 2500); } };
   if (r.species) { set('fSpecies', r.species); $('#fSpecies').dispatchEvent(new Event('change')); }
-  set('fSize', r.size); set('fWeight', r.weight); set('fWater', r.water); set('fWpt', r.wpt); if (r.zoneId) set('fZone', r.zoneId); if (r.strata) set('fStrata', r.strata); if (r.species === 'Daurade') document.querySelectorAll('.fBait').forEach(x => { x.checked = (r.bait || []).includes(x.value); });
-  const chips = [r.species, r.size != null ? r.size + ' cm' : null, r.weight ? r.weight + ' kg' : null, r.zoneName, r.strata ? { surface: 'surface', artist: 'artist / poisson nageur', souple: 'souple' }[r.strata] : null, r.bait && r.bait.length ? 'appât ' + r.bait.join(' + ') : null, r.wpt ? 'point ' + r.wpt : null, r.water != null ? 'eau ' + r.water + ' °C' : null].filter(Boolean);
+  set('fSize', r.size); set('fWeight', r.weight); set('fWater', r.water); set('fWpt', r.wpt); if (r.zoneId) set('fZone', r.zoneId); if (r.strata) set('fStrata', r.strata); set('fLureModel', r.lureModel); set('fLureColor', r.lureColor); set('fDepth', r.depthM); if (r.species === 'Daurade') document.querySelectorAll('.fBait').forEach(x => { x.checked = (r.bait || []).includes(x.value); });
+  const chips = [r.species, r.size != null ? r.size + ' cm' : null, r.weight ? r.weight + ' kg' : null, r.zoneName, r.lureModel || null, r.lureColor || null, r.depthM != null ? 'prof. ' + String(r.depthM).replace('.', ',') + ' m' : null, r.strata ? { surface: 'surface', artist: 'artist / poisson nageur', souple: 'souple' }[r.strata] : null, r.bait && r.bait.length ? 'appât ' + r.bait.join(' + ') : null, r.wpt ? 'point ' + r.wpt : null, r.water != null ? 'eau ' + r.water + ' °C' : null].filter(Boolean);
   const miss = []; if (!r.species) miss.push('espèce'); if (r.size == null) miss.push('taille'); if (!r.zoneId) miss.push('zone (le GPS sera utilisé)');
   $('#voiceResult').innerHTML = chips.length ? '<b>Compris :</b> ' + chips.map(esc).join(' · ') + (miss.length ? '<br><span style="color:var(--danger)">Manque : ' + miss.join(', ') + '</span>' : '') + '<br>Vérifiez les champs puis appuyez sur « Enregistrer la prise ».' : 'Rien de reconnu. Exemple : « Loup 48 cm, cassure, surface, stickbait, point 14, eau 17 degrés ».';
 }
-function analyse() { const t = $('#voiceText').value.trim(); if (!t) { toast('Écrivez ou dictez une phrase.'); return; } fillForm(parseCatch(t, S().zones)); }
+function analyse() { const t = $('#voiceText').value.trim(); if (!t) { toast('Écrivez ou dictez une phrase.'); return; } fillForm(parseCatch(t, S().zones, getLures())); }
 function setupVoice() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, btn = $('#btnVoice');
   $('#btnParse').addEventListener('click', analyse);
@@ -621,7 +638,7 @@ function initBaits() {
   document.querySelector('.subtabs[data-group="outils"] [data-sub="appats"]').addEventListener('click', renderBaits); document.querySelector('#tabbar [data-tab="outils"]').addEventListener('click', renderBaits);
 }
 function init() { initBaits();
-  setupVoice(); setupPhotos(); setupMap(); setupImport(); setupBackup();
+  setupVoice(); setupLureCfg(); setupPhotos(); setupMap(); setupImport(); setupBackup();
   $('#gpxInput').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await importGpx(f); } catch (er) { $('#gpxReport').textContent = 'Import GPX impossible : ' + er.message; } });
   renderZones(); initCalib(); initBlanks(); initFill();
 }
@@ -703,4 +720,22 @@ function initBlanks() {
   b.addEventListener('click', async () => { const d = $('#blDate').value, h = ($('#blTime').value || '08:00').split(':'); if (!d) return; const ts = CP.core.dayStartMs(d) + (+h[0]) * 3600000 + (+h[1]) * 60000; const ok = await CP.addBlank(ts); CP.toast && CP.toast(ok ? 'Sortie sans prise ajoutée' : 'Ce jour a déjà une prise ou une sortie'); if (ok && CP.enrich) CP.enrich(); });
 }
 if (CP.ready) init(); else document.addEventListener('cp:ready', init, { once: true });
+
+/* ===== Mes leurres et couleurs (mots-clés pour la dictée) ===== */
+function setupLureCfg() {
+  const box = $('#lureCfg'); if (!box) return;
+  const save = async lu => { const S0 = S(); S0.extras = S0.extras || {}; S0.extras.lures = lu; await CP.db.cfgSet('extras', S0.extras); };
+  const kwOf = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
+  const render = () => {
+    const lu = JSON.parse(JSON.stringify(getLures()));
+    const sec = (key, title) => '<h3>' + title + '</h3><ul class="lurelist">' + lu[key].map((it, i) => '<li><b>' + esc(it.name) + '</b><input class="field" data-k="' + key + '" data-i="' + i + '" value="' + esc((it.kw || []).join(', ')) + '" aria-label="Mots-clés de ' + esc(it.name) + '" placeholder="mots dits à voix haute, séparés par des virgules"><button class="btn ghost small" data-del="' + key + ':' + i + '" aria-label="Supprimer ' + esc(it.name) + '">' + CP.ico('ban', 18) + '</button></li>').join('') + '</ul>' +
+      '<div class="row"><input class="field" id="lcN_' + key + '" placeholder="Nouveau nom" maxlength="30"><input class="field" id="lcK_' + key + '" placeholder="mots-clés (virgules)"><button class="btn small" data-add="' + key + '">' + CP.ico('plus', 16) + ' Ajouter</button></div>';
+    box.innerHTML = sec('models', 'Modèles') + sec('colors', 'Couleurs') + '<div class="row"><button class="btn ghost small" id="lcReset">Remettre la liste de départ</button></div>';
+    box.querySelectorAll('input[data-k]').forEach(inp => inp.addEventListener('change', async () => { const l2 = JSON.parse(JSON.stringify(getLures())); l2[inp.dataset.k][+inp.dataset.i].kw = kwOf(inp.value); await save(l2); toast('Mots-clés enregistrés'); }));
+    box.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => { const [k, i] = b.dataset.del.split(':'); const l2 = JSON.parse(JSON.stringify(getLures())); l2[k].splice(+i, 1); await save(l2); render(); }));
+    box.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', async () => { const k = b.dataset.add, n = $('#lcN_' + k).value.trim(); if (!n) { toast('Indiquez un nom.'); return; } const l2 = JSON.parse(JSON.stringify(getLures())); l2[k].push({ name: n, kw: kwOf($('#lcK_' + k).value) }); await save(l2); render(); toast('Ajouté : ' + n); }));
+    $('#lcReset').addEventListener('click', async () => { if (!confirm('Remettre les listes de départ ? Vos ajouts seront perdus.')) return; await save(JSON.parse(JSON.stringify(DEF_LURES))); render(); });
+  };
+  render(); CP.onRender.push(() => { if (!box.contains(document.activeElement)) render(); });
+}
 })(typeof window !== 'undefined' ? window : globalThis);
