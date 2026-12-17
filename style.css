@@ -200,3 +200,25 @@ details.sim summary::-webkit-details-marker{display:none}
 .baitline{margin:4px 0;font-size:.95rem}
 .baitsec{margin-top:12px}
 .grid2 > [hidden],#lblStrata[hidden],#lblBait[hidden]{display:none!important}
+
+/* Cumul par mois */
+.yearnav{display:flex;align-items:center;justify-content:center;gap:18px;margin:2px 0}
+.yearnav b{font-size:1.25rem;min-width:4ch;text-align:center}
+.yearnav button{font-size:1.4rem;line-height:1;padding:6px 16px}
+.yearnav button:disabled{opacity:.3}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 14px}
+.mt{display:block;text-align:left;padding:10px;border-radius:12px;background:var(--surface);color:var(--text);border:1px solid var(--line);cursor:pointer;font:inherit}
+.mt.on{border:2px solid var(--accent);padding:9px}
+.mt.zero{opacity:.55}
+.mname{display:block;font-weight:700;margin-bottom:6px}
+.mr{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:8px;margin-top:5px}
+.mr .mn{flex:1;font-size:.85rem;font-weight:600}
+.mr b{font-size:1.15rem}
+.mr.l{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.mr.d{background:color-mix(in srgb,var(--gold) 20%,transparent);color:var(--gold)}
+.jmonth{font-weight:600;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}
+.jitem{display:flex;align-items:center;gap:8px}
+.jitem .jtxt{flex:1;min-width:0}
+.thumb{width:48px;height:48px;padding:0;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--bg);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb.none{opacity:.7}

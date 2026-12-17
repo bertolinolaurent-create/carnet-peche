@@ -639,16 +639,45 @@ async function saveCatch() {
   const rec = await addCatch(f); ['fSize', 'fWeight', 'fWpt', 'fNotes', 'fWater'].forEach(i => $('#' + i).value = ''); $('#fCurrent').value = ''; document.querySelectorAll('.fBait').forEach(x => x.checked = false);
   const cat = category(rec.species, rec.size, S.params); toast(rec.species + ' ' + rec.size + ' cm · ' + cat + (rec.zoneNote ? ' · zone ' + rec.zoneNote : '')); renderAll();
 }
+const MOIS = ['', 'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+const JM = { y: null, m: null }; let _thumbUrls = [];
+function jYears() { const ys = new Set([String(new Date().getFullYear())]); S.catches.forEach(c => ys.add(c.date.slice(0, 4))); return [...ys].sort(); }
+function jLastMonth(y) { let m = 3; S.catches.forEach(c => { if (c.date.slice(0, 4) === y) { const k = +c.date.slice(5, 7); if (k >= 3 && k > m) m = k; } }); return m; }
+function jSet(y, m) { JM.y = y; JM.m = m; renderJournal(); }
 function renderJournal() {
   const box = $('#journalList'); if (!box) return;
-  const yr = String(new Date().getFullYear()), d0 = yr + '-03-01', d1 = yr + '-12-31';
-  const list = S.catches.filter(c => c.date >= d0 && c.date <= d1);
-  const t = $('#journalTitle'); if (t) t.innerHTML = ico('list', 24).replace('<svg ', '<svg style="vertical-align:-6px;margin-right:6px" ') + 'Journal de la saison ' + yr;
-  const nt = $('#journalNote'); if (nt) nt.textContent = 'Prises du 1er mars au 31 décembre ' + yr + '. Les années précédentes : voir « Cumul annuel » ci-dessous dans Records & cumuls.';
-  if (!list.length) { box.className = 'placeholder'; box.textContent = 'Aucune prise enregistrée cette saison.'; return; }
+  const now = new Date(), cy = String(now.getFullYear()), cm = now.getMonth() + 1, ys = jYears();
+  if (!JM.y || !ys.includes(JM.y)) { JM.y = cy; JM.m = cm >= 3 ? cm : jLastMonth(cy); }
+  if (JM.m == null) JM.m = jLastMonth(JM.y);
+  const y = JM.y, i = ys.indexOf(y);
+  const cnt = {}; for (let m = 3; m <= 12; m++) cnt[m] = { Loup: 0, Daurade: 0 };
+  S.catches.forEach(c => { if (c.date.slice(0, 4) !== y) return; const m = +c.date.slice(5, 7); if (cnt[m] && cnt[m][c.species] != null) cnt[m][c.species]++; });
+  const tot = { Loup: 0, Daurade: 0 }; for (let m = 3; m <= 12; m++) { tot.Loup += cnt[m].Loup; tot.Daurade += cnt[m].Daurade; }
+  const t = $('#journalTitle'); if (t) t.textContent = 'Cumul par mois';
+  $('#jYear').textContent = y; $('#jPrev').disabled = i <= 0; $('#jNext').disabled = i >= ys.length - 1;
+  $('#jTotal').innerHTML = 'Saison ' + y + ' : <b>' + tot.Loup + '</b> loup' + (tot.Loup > 1 ? 's' : '') + ' · <b>' + tot.Daurade + '</b> daurade' + (tot.Daurade > 1 ? 's' : '');
+  const row = (cls, n, v) => '<span class="mr ' + cls + '">' + ico('fish', 18) + '<span class="mn">' + n + '</span><b>' + v + '</b></span>';
+  $('#monthGrid').innerHTML = Array.from({ length: 10 }, (_, k) => k + 3).map(m => { const c = cnt[m], z = !c.Loup && !c.Daurade;
+    return '<button class="mt' + (m === JM.m ? ' on' : '') + (z ? ' zero' : '') + '" data-m="' + m + '" aria-pressed="' + (m === JM.m) + '"><span class="mname">' + MOIS[m] + '</span>' + row('l', 'Loup', c.Loup) + row('d', 'Daurade', c.Daurade) + '</button>'; }).join('');
+  const list = S.catches.filter(c => c.date.slice(0, 4) === y && +c.date.slice(5, 7) === JM.m);
+  const nt = $('#journalNote'); if (nt) nt.textContent = MOIS[JM.m] + ' ' + y + ' · ' + list.length + ' prise' + (list.length > 1 ? 's' : '');
+  _thumbUrls.forEach(u => URL.revokeObjectURL(u)); _thumbUrls = [];
+  if (!list.length) { box.className = 'placeholder'; box.textContent = 'Aucune prise en ' + MOIS[JM.m].toLowerCase() + ' ' + y + '.'; return; }
   box.className = ''; const zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
-  box.innerHTML = list.map(c => '<div class="item"><b>' + esc(c.species) + ' ' + c.size + ' cm</b> · ' + esc(category(c.species, c.size, S.params)) + (c.weight ? ' · ' + (c.weightEst ? '≈ ' : '') + c.weight.toFixed(2).replace('.', ',') + ' kg' : '') +
-    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(STRATA_LBL[c.strata] || c.strata) : '') + (c.bait && c.bait.length ? ' · ' + esc(c.bait.join(' + ')) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small> <button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">' + ico('x', 16) + '</button><button class="btn ghost small" data-photo="' + c.id + '" aria-label="Photo">' + ico(c.photoId ? 'image' : 'camera', 18) + '</button></div>').join('');
+  box.innerHTML = list.map(c => '<div class="item jitem"><div class="jtxt"><b>' + esc(c.species) + ' ' + c.size + ' cm</b> · ' + esc(category(c.species, c.size, S.params)) + (c.weight ? ' · ' + (c.weightEst ? '≈ ' : '') + c.weight.toFixed(2).replace('.', ',') + ' kg' : '') +
+    '<br><small class="muted">' + fmtDateFr(c.date) + ' ' + esc(c.hhmm || '') + (c.zone ? ' · ' + esc(zn(c.zone)) : '') + (c.strata ? ' · ' + esc(STRATA_LBL[c.strata] || c.strata) : '') + (c.bait && c.bait.length ? ' · ' + esc(c.bait.join(' + ')) : '') + (c.wpt ? ' · WPT ' + esc(c.wpt) : '') + '</small></div>' +
+    '<button class="thumb' + (c.photoId ? '' : ' none') + '" data-photo="' + c.id + '" aria-label="' + (c.photoId ? 'Voir la photo' : 'Ajouter une photo') + '">' + (c.photoId ? '<img alt="" data-thumb="' + c.photoId + '">' : ico('camera', 20)) + '</button>' +
+    '<button class="btn ghost small" data-del="' + c.id + '" aria-label="Supprimer">' + ico('x', 16) + '</button></div>').join('');
+  box.querySelectorAll('img[data-thumb]').forEach(async im => { try { const p = await db.get('photos', +im.dataset.thumb); if (p && p.blob && im.isConnected) { const u = URL.createObjectURL(p.blob); _thumbUrls.push(u); im.src = u; } } catch (e) {} });
+}
+function initJournalNav() {
+  const ys = () => jYears();
+  $('#jPrev').addEventListener('click', () => { const a = ys(), i = a.indexOf(JM.y); if (i > 0) jSet(a[i - 1], jLastMonth(a[i - 1])); });
+  $('#jNext').addEventListener('click', () => { const a = ys(), i = a.indexOf(JM.y); if (i < a.length - 1) { const y = a[i + 1], cy = String(new Date().getFullYear()); jSet(y, y === cy ? Math.max(3, new Date().getMonth() + 1) : jLastMonth(y)); } });
+  $('#monthGrid').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) jSet(JM.y, +b.dataset.m); });
+  const card = $('#journalCard'); let x0 = null, y0 = null;
+  card.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  card.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) $(dx < 0 ? '#jNext' : '#jPrev').click(); }, { passive: true });
 }
 const STRATA_LBL = { surface: 'Surface', artist: 'Artist / poisson nageur', souple: 'Souple' };
 function aggregate(year) {
@@ -778,6 +807,7 @@ function bind() {
   $('#btnGenFiche').addEventListener('click', () => generateFiche()); $('#btnRefreshToday').addEventListener('click', async () => { await refreshForecast(true); renderBriefing(); toast('Conditions du jour actualisées.'); });
   $('#btnShareFiche').addEventListener('click', async () => { if (!S.fiche) return toast("Générez d'abord la fiche."); const t = ficheText(S.fiche); try { if (navigator.share) await navigator.share({ title: 'Fiche pêche', text: t }); else { await navigator.clipboard.writeText(t); toast('Fiche copiée.'); } } catch (e) {} });
   $('#btnEnrich').addEventListener('click', enrich); $('#yearSel').addEventListener('change', renderRecords); $('#strataYearSel').addEventListener('change', renderRecords);
+  initJournalNav();
   $('#journalList').addEventListener('click', async e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirm('Supprimer cette prise ?')) return; const id = +b.dataset.del; await db.del('prises', id); S.catches = S.catches.filter(c => c.id !== id); renderAll(); });
   $('#setMailleLoup').addEventListener('change', async e => { S.params.maille.loup = +e.target.value || 30; await db.cfgSet('params', S.params); renderAll(); });
   $('#setMailleDaurade').addEventListener('change', async e => { S.params.maille.daurade = +e.target.value || 23; await db.cfgSet('params', S.params); renderAll(); });

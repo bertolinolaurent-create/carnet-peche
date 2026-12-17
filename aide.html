@@ -54,7 +54,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <li><a href="#briefing">Briefing : préparer la sortie</a></li>
 <li><a href="#session">Session : pêcher et noter</a></li>
 <li><a href="#carte">Carte et zones</a></li>
-<li><a href="#carnet">Carnet : records, journal, album</a></li>
+<li><a href="#carnet">Carnet : cumul par an, cumul par mois, album</a></li>
 <li><a href="#outils">Outils : appâts, saison, import, réglages</a></li>
 <li><a href="#calculs">Comprendre les calculs</a></li>
 <li><a href="#securite">Sécurité</a></li>
@@ -69,7 +69,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <li><b>Préparer</b> : elle rassemble météo, vent, marée, lune, lever et coucher du soleil, et vous propose une tactique pour demain.</li>
 <li><b>Noter</b> : vous enregistrez vos prises en quelques secondes, à la voix ou au clavier, avec photo et position.</li>
 <li><b>Comparer</b> : elle retrouve les sorties passées qui ressemblent à demain (« jours jumeaux ») et classe les zones.</li>
-<li><b>Garder</b> : records, cumuls, journal, album photos, sauvegardes.</li>
+<li><b>Garder</b> : cumuls par an et par mois, records, album photos, sauvegardes.</li>
 </ul>
 <p>Elle fonctionne <b>hors connexion</b> pour tout ce qui est déjà enregistré. Une connexion est nécessaire pour récupérer la météo, la mer et les fonds de carte.</p>
 <div class="tip">Les cinq onglets du bas : <b>Briefing</b>, <b>Session</b>, <b>Carte</b>, <b>Carnet</b>, <b>Outils</b>.</div>
@@ -182,13 +182,13 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <div class="tip">Les notes et pastilles sont calculées pour aujourd'hui avant 17 h, pour demain après 17 h. Une ligne au-dessus de la liste le précise.</div>
 </section>
 
-<section id="carnet"><h2>6. Carnet : records, journal, album</h2>
+<section id="carnet"><h2>6. Carnet : cumul par an, cumul par mois, album</h2>
 <ul>
-<li><b>Records et cumuls</b> (affiché en premier) : le plus gros loup et la plus grosse daurade ; cumul annuel (nombre, mètres cumulés, poids) avec choix de l'année ou « Total » ; répartition par technique de leurres pour le loup (surface, artist, souple) avec son propre choix d'année ; pour la daurade, le nombre de prises au crabe et au vers, avec où, quand et par quel temps (à partir des prises où l'appât est coché).</li>
-<li><b>Journal</b> : les prises de la saison en cours (1er mars → 31 décembre), avec taille, catégorie, poids, date, zone, leurre. Boutons : photo (appareil photo ou image) et suppression.</li>
+<li><b>Cumul par an</b> (affiché en premier ; records et cumuls) : le plus gros loup et la plus grosse daurade ; cumul annuel (nombre, mètres cumulés, poids) avec choix de l'année ou « Total » ; répartition par technique de leurres pour le loup (surface, artist, souple) avec son propre choix d'année ; pour la daurade, le nombre de prises au crabe et au vers, avec où, quand et par quel temps (à partir des prises où l'appât est coché).</li>
+<li><b>Cumul par mois</b> : une tuile par mois, de mars à décembre, avec le nombre de loups et de daurades. Les flèches ‹ › (ou un glissement du doigt) changent d'année, de la plus ancienne à la plus récente. À l'ouverture, le mois en cours est sélectionné. Touchez un mois pour voir ses prises : taille, catégorie, poids, date, zone, leurre ou appât, avec une miniature de la photo s'il y en a une. Touchez la miniature pour agrandir la photo, ou l'appareil photo pour en ajouter une. Le bouton ✕ supprime la prise. Les mois sans prise sont grisés avec 0.</li>
 <li><b>Album</b> : toutes vos photos ; touchez pour agrandir.</li>
 </ul>
-<p class="muted">Le 1er mars de chaque année, le journal et les chiffres de la carte repartent à zéro pour la nouvelle saison ; les années passées restent dans « Cumul annuel ».</p>
+<p class="muted">Le 1er mars de chaque année, les chiffres de la carte repartent à zéro pour la nouvelle saison ; les années passées restent consultables dans « Cumul par mois » et « Cumul par an ».</p>
 </section>
 
 <section id="outils"><h2>7. Outils</h2>
@@ -281,7 +281,8 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <section id="versions"><h2>12. Historique des versions</h2>
 <table>
 <tr><th>Date</th><th>Nouveautés</th></tr>
-<tr><td>Décembre 2026 (v1.2)</td><td>Daurade : appât crabe / vers à cocher à l'enregistrement, et statistiques « Daurade : crabe ou vers » (où, quand, par quel temps) dans Carnet › Records &amp; cumuls.</td></tr>
+<tr><td>Décembre 2026 (v1.3)</td><td>Carnet : trois onglets « Cumul par an », « Cumul par mois » (tuiles de mars à décembre, toutes les années, prises du mois avec miniatures) et « Album ». L'ancien « Journal » devient « Cumul par mois ».</td></tr>
+<tr><td>Décembre 2026 (v1.2)</td><td>Daurade : appât crabe / vers à cocher à l'enregistrement, et statistiques « Daurade : crabe ou vers » (où, quand, par quel temps) dans Carnet › Cumul par an.</td></tr>
 <tr><td>Décembre 2026 (v1.1)</td><td>Import « Compléter les prises existantes » (zone, leurre, heure, sorties sans prise passées) à partir du fichier « Journées à compléter ».</td></tr>
 <tr><td>Décembre 2026 (v1)</td><td>Briefing en grille de 6 cases, jours jumeaux avec sorties sans prise et fiabilité, météo AROME, eau de mer, saison biologique, température de l'eau de l'étang en Session, compteurs maillés / non maillés, calibrage de la marée, icônes à trait fin, nouveau logo, mode d'emploi.</td></tr>
 </table>
