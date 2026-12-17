@@ -250,7 +250,7 @@ function setupPhotos() {
     const f = inp.files[0]; if (!f || !target) return; try { const r = await storePhoto(f); target.photoId = r.id; await CP.saveCatch(target); toast('Photo ajoutée'); CP.renderAll(); } catch (er) { toast('Photo impossible : ' + er.message); } inp.value = ''; target = null;
   });
   $('#albumGrid').addEventListener('click', e => { const b = e.target.closest('[data-ph]'); if (b) openViewer(+b.dataset.ph); });
-  $('.subtabs[data-group="carnet"]').addEventListener('click', e => { if (e.target.closest('[data-sub="album"]')) renderAlbum(); });
+  $('.subtabs[data-group="outils"]').addEventListener('click', e => { if (e.target.closest('[data-sub="album"]')) renderAlbum(); });
   CP.onRender.push(() => { if ($('.subview[data-sub="album"]').classList.contains('active')) renderAlbum(); });
 }
 

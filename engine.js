@@ -6,6 +6,7 @@
 /* ============ 1. PARAMÈTRES PAR DÉFAUT (tous modifiables dans Outils > Réglages) ============ */
 const DEFAULTS = {
   maille: { loup: 30, daurade: 23 },
+  big: { loup: 45, daurade: 30 },                         // seuil « gros poisson » (cm) pour les stats de tailles
   simMin: 80,                                           // seuil de ressemblance (%) des jours jumeaux affichés
   weight: { loup: { a: 0.0080, b: 3.03 }, daurade: { a: 0.0166, b: 2.98 } },   // W(g) = a * L(cm)^b
   tide: {
@@ -789,7 +790,50 @@ function renderBaitStats() {
   h += '<p class="muted">' + tot + ' daurade' + (tot > 1 ? 's' : '') + ' avec appât noté' + (noB ? ' · ' + noB + ' ancienne' + (noB > 1 ? 's' : '') + ' sans appât' : '') + '. Une daurade prise avec crabe et vers est comptée dans les deux. Avec peu de prises, ces chiffres restent indicatifs.</p>';
   box.innerHTML = h;
 }
-function renderAll() { fillZones(); renderSession(); renderJournal(); renderRecords(); renderBriefing(); (root.CP && root.CP.onRender || []).forEach(f => { try { f(); } catch (e) { showErr('affichage : ' + e.message); } }); }
+
+/* ---- Carnet › Tailles (poissons maillés uniquement dans les moyennes) ---- */
+const TL = { sp: 'Loup' };
+const TL_CLASSES = { Loup: { cuts: [35, 40, 45], names: ['30-34', '35-39', '40-44', '45 et plus'], op: [0.25, 0.45, 0.7, 1] }, Daurade: { cuts: [26, 30], names: ['23-25', '26-29', '30 et plus'], op: [0.3, 0.6, 1] } };
+const fn1 = x => (Number.isInteger(x) ? String(x) : x.toFixed(1)).replace('.', ',');
+const medianOf = a => { const v = a.slice().sort((x, y) => x - y), m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+const meanOf = a => a.reduce((s, x) => s + x, 0) / a.length;
+function renderTailles() {
+  const root_ = $('#tlYears'); if (!root_) return;
+  const sp = TL.sp, k = sp === 'Loup' ? 'loup' : 'daurade', clr = SPCLR[sp], big = (S.params.big || {})[k] || (sp === 'Loup' ? 45 : 30), cl = TL_CLASSES[sp];
+  const all = S.catches.filter(c => c.species === sp && c.size > 0), mail = all.filter(c => isMaille(c, S.params));
+  document.querySelectorAll('#tlSeg button').forEach(b => { const on = b.dataset.tlsp === sp; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const tsOf = c => c.ts || Date.parse(c.date + 'T12:00:00Z'), last = mail.slice().sort((a, b) => tsOf(a) - tsOf(b)).slice(-10), plural = sp === 'Loup' ? 'loups' : 'daurades';
+  const tr = $('#tlTrend'); tr.hidden = !last.length;
+  if (last.length) tr.innerHTML = 'Moyenne de vos ' + (last.length < 10 ? last.length + ' ' : '10 ' + (sp === 'Loup' ? 'derniers ' : 'dernières ')) + (last.length < 10 ? (sp === 'Loup' ? 'derniers ' : 'dernières ') : '') + plural + ' maillé' + (sp === 'Loup' ? 's' : 'es') + ' : <b>' + fn1(Math.round(meanOf(last.map(c => c.size)) * 10) / 10) + ' cm</b>';
+  if (!mail.length) { ['#tlYears', '#tlMonths', '#tlClasses'].forEach(i => { $(i).innerHTML = '<p class="muted">Pas encore de ' + plural + ' maillé' + (sp === 'Loup' ? 's' : 'es') + ' enregistré' + (sp === 'Loup' ? 's' : 'es') + '.</p>'; }); $('#tlLeg').innerHTML = ''; $('#tlThr').textContent = ''; return; }
+  // --- par an
+  const yrs = mail.map(c => +c.date.slice(0, 4)), y0 = Math.min(...yrs), y1 = Math.max(...yrs); let prev = null;
+  const rowsY = []; for (let y = y0; y <= y1; y++) {
+    const v = mail.filter(c => +c.date.slice(0, 4) === y).map(c => c.size);
+    if (!v.length) { rowsY.push('<div class="tlrow"><b class="tly">' + y + '</b><span class="muted">pas de données</span></div>'); continue; }
+    const mean = Math.round(meanOf(v) * 10) / 10, dl = prev != null ? Math.round((mean - prev) * 10) / 10 : null; prev = mean;
+    const app = all.filter(c => !c.imported && +c.date.slice(0, 4) === y), mm = app.filter(c => isMaille(c, S.params)).length, pc = app.length ? Math.round(100 * mm / app.length) : null;
+    const mbar = pc == null ? '<span class="muted tls">% maillés : non noté</span>' : '<div class="tlbar" style="margin-top:4px"><i style="width:' + pc + '%;background:' + clr + '"></i><i style="width:' + (100 - pc) + '%;background:var(--line)"></i></div><span class="muted tls">' + pc + ' % maillés · ' + (100 - pc) + ' % non maillés (sur ' + app.length + ' prise' + (app.length > 1 ? 's' : '') + ' notée' + (app.length > 1 ? 's' : '') + ' dans l\'appli)</span>';
+    rowsY.push('<div class="tlrow"><b class="tly">' + y + '</b><div style="flex:1"><div class="tlmain"><span class="tlmean">' + fn1(mean) + ' cm</span><span class="muted tls">' + v.length + ' prise' + (v.length > 1 ? 's' : '') + ' · médiane ' + fn1(medianOf(v)) + ' · max ' + Math.max(...v) + '</span>' + (dl != null ? '<span class="tld ' + (dl >= 0 ? 'up' : 'dn') + '">' + (dl >= 0 ? '+' : '') + fn1(dl) + '</span>' : '') + '</div>' + mbar + '</div></div>');
+  }
+  root_.innerHTML = rowsY.join('');
+  // --- par mois (toutes années)
+  const MN = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'], stat = {}; let best = null;
+  for (let m = 3; m <= 12; m++) { const v = mail.filter(c => +c.date.slice(5, 7) === m).map(c => c.size); stat[m] = v.length ? { n: v.length, med: medianOf(v), max: Math.max(...v), pg: Math.round(100 * v.filter(x => x >= big).length / v.length) } : null; if (stat[m] && stat[m].n >= 8 && (!best || stat[m].pg > stat[best].pg || (stat[m].pg === stat[best].pg && stat[m].n > stat[best].n))) best = m; }
+  $('#tlMonths').innerHTML = Array.from({ length: 10 }, (_, i) => i + 3).map(m => { const t = stat[m];
+    if (!t) return '<div class="tlmo off"><span class="tlmn">' + MN[m] + '</span><span class="muted tls">aucune prise</span><span></span></div>';
+    const low = t.n < 8; return '<div class="tlmo' + (low ? ' low' : '') + (m === best ? ' best' : '') + '"><span class="tlmn">' + MN[m] + '</span><div><div class="tlbar"><i style="width:' + t.pg + '%;background:' + clr + '"></i></div><span class="muted tls">médiane ' + fn1(t.med) + ' cm · max ' + t.max + ' · ' + t.n + ' prise' + (t.n > 1 ? 's' : '') + (low ? ' · peu de données' : '') + (m === best ? ' · meilleur mois' : '') + '</span></div><b class="tlpg">' + t.pg + ' %</b></div>'; }).join('');
+  $('#tlThr').textContent = 'Barre et pourcentage = part de gros poissons, c\'est-à-dire ' + big + ' cm et plus (réglable dans Outils › Réglages). Mois grisé : moins de 8 prises, peu de données.';
+  // --- classes par an
+  const clsOf = x => { let i = 0; while (i < cl.cuts.length && x >= cl.cuts[i]) i++; return i; }, rowsC = [];
+  for (let y = y0; y <= y1; y++) { const v = mail.filter(c => +c.date.slice(0, 4) === y).map(c => c.size); if (!v.length) { rowsC.push('<div class="tlrow"><b class="tly">' + y + '</b><span class="muted">pas de données</span></div>'); continue; }
+    const cnt = cl.names.map(() => 0); v.forEach(x => cnt[clsOf(x)]++);
+    rowsC.push('<div class="tlrow"><b class="tly">' + y + '</b><div style="flex:1"><div class="tlbar tall">' + cnt.map((n, i) => '<i style="width:' + (100 * n / v.length) + '%;background:' + clr + ';opacity:' + cl.op[i] + '"></i>').join('') + '</div><span class="muted tls">' + cnt.join(' · ') + '</span></div></div>'); }
+  $('#tlClasses').innerHTML = rowsC.join('');
+  $('#tlLeg').innerHTML = cl.names.map((n, i) => '<span><i class="tlsw" style="background:' + clr + ';opacity:' + cl.op[i] + '"></i> ' + n + ' cm</span>').join('');
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-tlsp]'); if (b) { TL.sp = b.dataset.tlsp; renderTailles(); } });
+function renderAll() { fillZones(); renderSession(); renderJournal(); renderTailles(); renderRecords(); renderBriefing(); (root.CP && root.CP.onRender || []).forEach(f => { try { f(); } catch (e) { showErr('affichage : ' + e.message); } }); }
 
 /* ---- Enrichissement historique ---- */
 function enrichSay(t) { ['#enrichStatus', '#histEnrich'].forEach(id => { const e = $(id); if (e) e.textContent = t; }); }
@@ -855,7 +899,7 @@ function buildSettings() {
     F.map(f => '<label>' + f[1] + '<input class="field" type="number" step="' + f[2] + '" data-p="' + f[0] + '" value="' + get(f[0]) + '"></label>').join('') + '</div><button class="btn ghost" id="btnResetParams">Valeurs par défaut</button>';
   host.appendChild(c);
   c.addEventListener('change', async e => { const p = e.target.dataset.p; if (!p) return; const v = parseFloat(e.target.value); if (!isFinite(v)) return; const ks = p.split('.'); let o = S.params; ks.slice(0, -1).forEach(k => o = o[k]); o[ks[ks.length - 1]] = v; await db.cfgSet('params', S.params); renderAll(); });
-  $('#btnResetParams').addEventListener('click', async () => { S.params = deepMerge(DEFAULTS, {}); await db.cfgSet('params', S.params); c.remove(); buildSettings(); $('#setMailleLoup').value = 30; $('#setMailleDaurade').value = 23; $('#setSimMin').value = 80; renderAll(); });
+  $('#btnResetParams').addEventListener('click', async () => { S.params = deepMerge(DEFAULTS, {}); await db.cfgSet('params', S.params); c.remove(); buildSettings(); $('#setMailleLoup').value = 30; $('#setMailleDaurade').value = 23; $('#setSimMin').value = 80; $('#setBigLoup').value = 45; $('#setBigDaurade').value = 30; renderAll(); });
 }
 
 /* ---- Branchements ---- */
@@ -873,11 +917,12 @@ function bind() {
   $('#btnEnrich').addEventListener('click', enrich); $('#yearSel').addEventListener('change', renderRecords); $('#strataYearSel').addEventListener('change', renderRecords);
   initJournalNav();
   $('#journalList').addEventListener('click', async e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirm('Supprimer cette prise ?')) return; const id = +b.dataset.del; await db.del('prises', id); S.catches = S.catches.filter(c => c.id !== id); renderAll(); });
+  [['#setBigLoup', 'loup', 45], ['#setBigDaurade', 'daurade', 30]].forEach(([id, k, d]) => $(id).addEventListener('change', async e => { const v = Math.round(+e.target.value); S.params.big = Object.assign({}, S.params.big, { [k]: v >= 20 && v <= 120 ? v : d }); e.target.value = S.params.big[k]; await db.cfgSet('params', S.params); renderAll(); }));
   $('#setSimMin').addEventListener('change', async e => { const v = Math.round(+e.target.value); S.params.simMin = v >= 50 && v <= 95 ? v : 80; e.target.value = S.params.simMin; await db.cfgSet('params', S.params); renderAll(); });
   $('#setMailleLoup').addEventListener('change', async e => { S.params.maille.loup = +e.target.value || 30; await db.cfgSet('params', S.params); renderAll(); });
   $('#setMailleDaurade').addEventListener('change', async e => { S.params.maille.daurade = +e.target.value || 23; await db.cfgSet('params', S.params); renderAll(); });
   $('#btnIcs').addEventListener('click', () => { const url = location.origin + location.pathname + '?briefing=demain', blob = new Blob([buildIcs(url)], { type: 'text/calendar' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'fiche-peche-17h.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
-  document.addEventListener('cp:tab', e => { if (e.detail === 'briefing') { renderBriefing(); refreshForecast().then(renderBriefing); } if (e.detail === 'carnet') { renderJournal(); renderRecords(); } });
+  document.addEventListener('cp:tab', e => { if (e.detail === 'briefing') { renderBriefing(); refreshForecast().then(renderBriefing); } if (e.detail === 'carnet') { renderJournal(); renderTailles(); renderRecords(); } });
   document.addEventListener('cp:theme', e => db.cfgSet('theme', e.detail));
   window.addEventListener('online', () => refreshForecast(true).then(renderBriefing));
 }
@@ -894,7 +939,7 @@ async function init() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   ['theme', 'name', 'logo'].forEach(async k => { try { const v = localStorage.getItem('cp:' + k); if (v != null && (await db.cfgGet(k, null)) == null) await db.cfgSet(k, v); } catch (e) {} });   // copie du thème/nom/logo vers IndexedDB
   await loadState(); S.fiche = await db.cfgGet('fiche', null);
-  $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade; $('#setSimMin').value = S.params.simMin || 80;
+  $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade; $('#setSimMin').value = S.params.simMin || 80; $('#setBigLoup').value = (S.params.big || {}).loup || 45; $('#setBigDaurade').value = (S.params.big || {}).daurade || 30;
   bind(); buildSettings(); buildImportCard(); renderAll();
   if (S.active) { startWatch(); tickStart(); }
   refreshForecast().then(renderBriefing); toast('Carnet prêt ✓');

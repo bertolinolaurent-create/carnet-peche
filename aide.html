@@ -54,8 +54,8 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <li><a href="#briefing">Briefing : préparer la sortie</a></li>
 <li><a href="#session">Session : pêcher et noter</a></li>
 <li><a href="#carte">Carte et zones</a></li>
-<li><a href="#carnet">Carnet : cumul par an, cumul par mois, album</a></li>
-<li><a href="#outils">Outils : appâts, saison, import, réglages</a></li>
+<li><a href="#carnet">Carnet : cumul par an, cumul par mois, tailles</a></li>
+<li><a href="#outils">Outils : appâts, album, import, réglages</a></li>
 <li><a href="#calculs">Comprendre les calculs</a></li>
 <li><a href="#securite">Sécurité</a></li>
 <li><a href="#donnees">Vos données et sauvegardes</a></li>
@@ -69,7 +69,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <li><b>Préparer</b> : elle rassemble météo, vent, marée, lune, lever et coucher du soleil, et vous propose une tactique pour demain.</li>
 <li><b>Noter</b> : vous enregistrez vos prises en quelques secondes, à la voix ou au clavier, avec photo et position.</li>
 <li><b>Comparer</b> : elle retrouve les sorties passées qui ressemblent à demain (« jours jumeaux ») et classe les zones.</li>
-<li><b>Garder</b> : cumuls par an et par mois, records, album photos, sauvegardes.</li>
+<li><b>Garder</b> : cumuls par an et par mois, tailles, records, album photos, sauvegardes.</li>
 </ul>
 <p>Elle fonctionne <b>hors connexion</b> pour tout ce qui est déjà enregistré. Une connexion est nécessaire pour récupérer la météo, la mer et les fonds de carte.</p>
 <div class="tip">Les cinq onglets du bas : <b>Briefing</b>, <b>Session</b>, <b>Carte</b>, <b>Carnet</b>, <b>Outils</b>.</div>
@@ -182,11 +182,17 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <div class="tip">Les notes et pastilles sont calculées pour aujourd'hui avant 17 h, pour demain après 17 h. Une ligne au-dessus de la liste le précise.</div>
 </section>
 
-<section id="carnet"><h2>6. Carnet : cumul par an, cumul par mois, album</h2>
+<section id="carnet"><h2>6. Carnet : cumul par an, cumul par mois, tailles</h2>
 <ul>
 <li><b>Cumul par an</b> (affiché en premier ; records et cumuls) : le plus gros loup et la plus grosse daurade ; cumul annuel (nombre, mètres cumulés, poids) avec choix de l'année ou « Total » ; répartition par technique de leurres pour le loup (surface, artist, souple) avec son propre choix d'année ; pour la daurade, le nombre de prises au crabe et au vers, avec où, quand et par quel temps (à partir des prises où l'appât est coché).</li>
 <li><b>Cumul par mois</b> : une tuile par mois, de mars à décembre, avec le nombre de loups et de daurades. Les flèches ‹ › (ou un glissement du doigt) changent d'année, de la plus ancienne à la plus récente. À l'ouverture, le mois en cours est sélectionné. Touchez un mois pour voir ses prises : taille, catégorie, poids, date, zone, leurre ou appât, avec une miniature de la photo s'il y en a une. Touchez la miniature pour agrandir la photo, ou l'appareil photo pour en ajouter une. Le bouton ✕ supprime la prise. Les mois sans prise sont grisés avec 0.</li>
-<li><b>Album</b> : toutes vos photos ; touchez pour agrandir.</li>
+<li><b>Tailles</b> : statistiques de taille, pour le loup ou pour la daurade (boutons en haut, jamais mélangés). <b>Seuls les poissons maillés comptent dans les moyennes.</b>
+<ul>
+<li><b>Tendance</b> : « Moyenne de vos 10 dernières daurades maillées : 26,3 cm ».</li>
+<li><b>Taille moyenne par an</b> : moyenne, nombre de prises, médiane, plus grosse prise et écart avec l'année précédente. Sous chaque année, une barre donne la part de poissons <b>maillés / non maillés</b> parmi les prises notées dans l'appli (« non noté » pour les années importées, qui ne contiennent que des maillés).</li>
+<li><b>Quand les gros ?</b> : pour chaque mois de mars à décembre, toutes années cumulées, la part de gros poissons (45 cm et plus pour le loup, 30 cm et plus pour la daurade, réglable dans Outils › Réglages › Règles), la médiane et la plus grosse prise. Un mois de moins de 8 prises est grisé (« peu de données ») ; le meilleur mois est signalé.</li>
+<li><b>Classes de taille par année</b> : loup 30-34, 35-39, 40-44, 45 cm et plus ; daurade 23-25, 26-29, 30 cm et plus.</li>
+</ul></li>
 </ul>
 <p class="muted">Le 1er mars de chaque année, les chiffres de la carte repartent à zéro pour la nouvelle saison ; les années passées restent consultables dans « Cumul par mois » et « Cumul par an ».</p>
 </section>
@@ -201,8 +207,8 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <li>« Quand y aller ? » : après 10 notes, l'appli propose les meilleurs créneaux ; avant, elle montre votre progression.</li>
 <li>« Ce que montrent vos récoltes » : résultats par marée, moment, vent, température, lune, mois.</li>
 </ol>
-<h3>Saison</h3>
-<p>Informations biologiques du jour : période de reproduction du loup (décembre → mars), présence de la daurade dans l'étang selon le mois. C'est une information, sans effet sur les calculs.</p>
+<h3>Album</h3>
+<p>Toutes vos photos de prises en grille ; touchez une miniature pour l'agrandir. (Les informations de saison biologique ont été retirées d'Outils.)</p>
 <h3>Import Excel</h3>
 <ul>
 <li>« Choisir un fichier .xlsx » : l'appli montre un aperçu et la correspondance des colonnes avant d'importer.</li>
@@ -212,7 +218,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <h3>Réglages</h3>
 <ul>
 <li><b>Identité</b> : nom de l'appli, logo personnalisé, retour au logo d'origine.</li>
-<li><b>Règles</b> : mailles du loup et de la daurade (vérifiez-les auprès de la DDTM / Affaires maritimes) et seuil de ressemblance des jours jumeaux (80 % par défaut).</li>
+<li><b>Règles</b> : mailles du loup et de la daurade (vérifiez-les auprès de la DDTM / Affaires maritimes) seuil de ressemblance des jours jumeaux (80 % par défaut) et seuils « gros poisson » du loup (45 cm) et de la daurade (30 cm) pour les statistiques de tailles.</li>
 <li><b>Calibrage de la marée</b> : facultatif. Importez des mesures du marégraphe de Port-Camargue (data.shom.fr, REFMAR, station 804, 1 à 3 mois, heures horaires) ; l'appli ajuste son modèle et le mot « indice » disparaît. « Revenir au modèle d'origine » annule.</li>
 <li><b>Sauvegarde</b> : Export Excel, Sauvegarde totale (.zip), Partager vers Drive, Restaurer une sauvegarde.</li>
 <li><b>Alerte de 17 h</b> : fichier d'agenda (.ics) qui vous rappelle d'ouvrir l'appli pour la fiche du lendemain.</li>
@@ -291,6 +297,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <section id="versions"><h2>12. Historique des versions</h2>
 <table>
 <tr><th>Date</th><th>Nouveautés</th></tr>
+<tr><td>Décembre 2026 (v1.6)</td><td>Carnet : nouvel onglet « Tailles » (moyenne par an sur les maillés, % maillés / non maillés, quand les gros par mois, classes de taille, tendance sur 10 prises). L'Album passe dans Outils à la place de « Saison », retiré.</td></tr>
 <tr><td>Décembre 2026 (v1.5)</td><td>Jours jumeaux : seuil de ressemblance (80 % par défaut, réglable), plan affiché à partir de 3 jours, ligne grise si aucun jour comparable, résultat « 2 loups pris » / poisson barré « Pas de loup ».</td></tr>
 <tr><td>Décembre 2026 (v1.4)</td><td>Jours jumeaux refondus : choix Loup | Daurade, plan suggéré (zone, créneau, technique ou appât, courant estimé), frise horaire, pastilles de comparaison avec demain, ligne « Bredouilles » avec les dates.</td></tr>
 <tr><td>Décembre 2026 (v1.3)</td><td>Carnet : trois onglets « Cumul par an », « Cumul par mois » (tuiles de mars à décembre, toutes les années, prises du mois avec miniatures) et « Album ». L'ancien « Journal » devient « Cumul par mois ».</td></tr>

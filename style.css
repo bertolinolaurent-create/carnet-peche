@@ -250,3 +250,34 @@ details.sim summary::-webkit-details-marker{display:none}
 .nodays{padding:10px 12px;border:1px dashed var(--line);border-radius:10px;margin:4px 0}
 .rchip{font-size:.95rem}
 .rchip b{font-weight:700}
+
+/* Carnet › Tailles */
+.tltrend{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:.95rem}
+.tltrend[hidden]{display:none}
+.tlh{font-size:1rem;margin:14px 0 6px}
+.tlrow{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.tlrow:last-child{border-bottom:0}
+.tly{width:44px;flex:none}
+.tlmain{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tlmean{font-size:1.3rem;font-weight:700}
+.tls{font-size:.8rem}
+.tld{margin-left:auto;font-size:.85rem;font-weight:700}
+.tld.up{color:#16A34A}.tld.dn{color:var(--danger)}
+.tlbar{height:8px;border-radius:4px;background:var(--bg);overflow:hidden;display:flex;border:1px solid var(--line)}
+.tlbar.tall{height:14px}
+.tlbar i{display:block;height:100%}
+.tlmo{display:grid;grid-template-columns:40px 1fr 46px;gap:8px;align-items:center;padding:4px 0}
+.tlmo.low{opacity:.5}.tlmo.off{opacity:.45}
+.tlmo.best .tlpg{color:var(--accent)}
+.tlmn{font-weight:700;font-size:.9rem}
+.tlpg{text-align:right}
+.tlleg{display:flex;gap:12px;flex-wrap:wrap;font-size:.8rem;margin-top:8px}
+.tlsw{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px}
+.tlrow{align-items:flex-start}
+.tly{padding-top:4px}
+.subtabs[data-group="carnet"] button{padding-left:10px;padding-right:10px;font-size:.88rem;white-space:nowrap}
+.subtabs[data-group="carnet"] button svg{margin-right:3px!important}
+.subtabs[data-group="carnet"]{gap:4px}
+.subtabs[data-group="carnet"] button{padding-left:8px;padding-right:8px;font-size:.84rem}
+.subtabs[data-group="carnet"] button svg{width:16px;height:16px}
+@media (max-width:380px){.subtabs[data-group="carnet"] button{padding-left:6px;padding-right:6px;font-size:.8rem}.subtabs[data-group="carnet"] button svg{margin-right:2px!important}}
