@@ -447,3 +447,20 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
 .lastcatch.undo .btn,.lastcatch.edit .btn{min-height:44px}
 @keyframes vpulse{50%{opacity:.7}}
 @media (prefers-reduced-motion:reduce){#btnVoice.listening{animation:none}}
+.sc3{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sc3 .sc{padding:8px 4px;border-radius:14px}.sc3 .sc b{font-size:2.2rem;display:flex;align-items:center;gap:4px}.sc3 .sc b svg{opacity:.8}
+.sc-p{background:var(--surface);border-color:var(--line)}
+.sc-sub{margin:4px 0 6px;font-size:.85rem;text-align:center}
+.bigbtn.go{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.startlbl{text-align:center;margin:0 0 4px;font-size:.85rem}
+.startpanel{border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0}
+.startpanel h3{margin:0 0 8px}
+.wxrow{display:flex;gap:8px;margin:0 0 10px}
+.wxbtn{flex:1;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:.85rem}
+.wxbtn[aria-pressed="true"]{border:2px solid var(--accent);background:var(--surface)}
+.go2{min-height:52px;flex:1}
+#endRow .btn{flex:1;min-height:56px}
+.cancelbtn{color:var(--danger);border-color:var(--danger)}
+.savebtn{flex:1;min-height:52px}
+#btnPhotoBig{cursor:pointer}
+.actrow[hidden],.lastcatch[hidden],.startpanel[hidden]{display:none}

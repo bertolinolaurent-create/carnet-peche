@@ -563,6 +563,7 @@ Object.assign(IC, {
   sunrise: '<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 5v5M9.5 7.5L12 5l2.5 2.5"/>', sunset: '<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 10V5M9.5 7.5L12 10l2.5-2.5"/>',
   calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
   bolt: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
+  boat: '<path d="M3 16h18l-2.5 4h-13z"/><path d="M12 3v13M12 4l6 10h-6M12 8l-5 6h5"/>', walk: '<circle cx="13" cy="4.5" r="1.7"/><path d="M12 8l-3 2.5 1 3.5M12 8l3 2.5 2 .5M10 14l-1 6M10 14l4 2.5.5 3.5"/>', percent: '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>',
   play: '<path d="M8 5.5v13l10-6.5z"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   locate: '<circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>',
@@ -698,17 +699,15 @@ function getPosition() { return new Promise(res => { if (!navigator.geolocation)
 const fmtChrono = ms => { const s = Math.floor(ms / 1000); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)) + ':' + pad(s % 60); };
 function sessionCatches() { return S.active ? S.catches.filter(c => c.sessionId === S.active.id) : []; }
 function sessCount() {
-  const box = $('#sessCount'); if (!box) return; const sp = $('#fSpecies').value, act = !!S.active, td = dateKey(Date.now());
-  const list = (act ? sessionCatches() : S.catches.filter(c => c.date === td)).filter(c => c.species === sp);
-  $('#scTitle').textContent = sp + ' · ' + (act ? 'cette session' : "aujourd'hui (pas de session en cours)");
-  if (sp === 'Seiche') { box.innerHTML = '<div class="sc sc-n sc-one"><b>' + list.length + '</b><span>prise' + (list.length > 1 ? 's' : '') + '</span></div>'; return; }
-  const m = list.filter(c => isMaille(c, S.params)).length, ml = S.params.maille[sp === 'Loup' ? 'loup' : 'daurade'];
-  box.innerHTML = '<div class="sc sc-m"><b>' + m + '</b><span>maillé' + (m > 1 ? 's' : '') + ' (≥ ' + ml + ' cm)</span></div><div class="sc sc-n"><b>' + (list.length - m) + '</b><span>non maillé' + (list.length - m > 1 ? 's' : '') + '</span></div>';
+  const box = $('#sessCount'); if (!box) return; const act = !!S.active, td = dateKey(Date.now());
+  const list = act ? sessionCatches() : S.catches.filter(c => c.date === td);
+  const fish = list.filter(c => c.species !== 'Seiche'), m = fish.filter(c => isMaille(c, S.params)).length, n = fish.length - m, pc = fish.length ? Math.round(m * 100 / fish.length) : null, se = list.length - fish.length;
+  box.innerHTML = '<div class="sc sc-m"><b>' + m + '</b><span>maillé' + (m > 1 ? 's' : '') + '</span></div><div class="sc sc-n"><b>' + n + '</b><span>non maillé' + (n > 1 ? 's' : '') + '</span></div><div class="sc sc-p"><b>' + ico('percent', 22) + ' ' + (pc == null ? '—' : pc) + '</b><span>maillé</span></div>';
+  $('#scTitle').textContent = (act ? 'Cette session' : "Aujourd'hui (pas de session en cours)") + (se ? ' · ' + se + ' seiche' + (se > 1 ? 's' : '') : '');
 }
 function renderSession() {
   sessCount();
-  const a = S.active; $('#btnEnd').hidden = !a; $('#btnStartKayak').hidden = !!a; $('#btnStartFoot').hidden = !!a;
-  $('#chrono').textContent = a ? fmtChrono(Date.now() - a.start) : '00:00:00';
+  const a = S.active, po = !$('#startPanel').hidden || !$('#cancelPanel').hidden; $('#endRow').hidden = !a || !$('#cancelPanel').hidden; $('#startRow').hidden = !!a || po; $('#startLbl').hidden = !!a || po;
   $('#distKm').textContent = (a ? a.dist : 0).toFixed(2).replace('.', ','); $('#distSteps').textContent = a ? Math.round(a.dist * 1320) : 0;
   $('#sessStars').innerHTML = starsHtml(a ? sessionStars(sessionCatches(), S.params) : 0, 4, 18);
 }
@@ -746,8 +745,10 @@ function wakeOff() { try { if (S.wl) S.wl.release(); } catch (e) {} S.wl = null;
 function gpsSummary(g, startTs, endTs) {   // couverture GPS de la session
   const tot = Math.max(0, endTs - startTs); if (!g || !tot) return null; return { cov: g.cov, est: g.est, lost: g.lost, estKm: g.estKm, tot };
 }
-async function startSession(mode) {
-  S.active = { id: Date.now(), start: Date.now(), mode, dist: 0, touches: 0, touchLog: [], blank: false, pred: predFor(Date.now()), gps: { cov: 0, est: 0, lost: 0, estKm: 0 } }; S.last = null; S.lastSeen = Date.now(); S.active.lastSeen = S.lastSeen; await db.cfgSet('activeSession', S.active);
+async function startSession(mode, info) {
+  info = info || {};
+  S.active = { id: Date.now(), start: Date.now(), mode, wx: info.wx || null, air: info.air != null ? info.air : null, water: info.water != null ? info.water : undefined, dist: 0, touches: 0, touchLog: [], blank: false, pred: predFor(Date.now()), gps: { cov: 0, est: 0, lost: 0, estKm: 0 } }; S.last = null; S.lastSeen = Date.now(); S.active.lastSeen = S.lastSeen; if (S.active.water === undefined) delete S.active.water; await db.cfgSet('activeSession', S.active);
+  if (info.water != null) { S.waterLog = (S.waterLog || []).concat([{ ts: Date.now(), v: info.water }]).slice(-500); await db.cfgSet('waterLog', S.waterLog); renderBriefing(); }
   { const k = dateKey(Date.now()); if (!S.preds) S.preds = {}; if (S.active.pred && !S.preds[k]) { S.preds[k] = S.active.pred; db.cfgSet('preds', S.preds); } } startWatch(); wakeOn(); tickStart(); renderSession(); const pre = $('#sessSummary'); if (pre) pre.innerHTML = '';
   if (mode === 'kayak' && S.forecast) { const B = buildBriefing(dateKey(Date.now())); if (B.saf && B.saf.kayak.level === 'red') toast('Sécurité : ' + B.saf.kayak.text); }
 }
@@ -763,7 +764,7 @@ async function endSession() {
   const cs = sessionCatches(), stars = sessionStars(cs, S.params), c = cpue(a, cs, S.params), rec = Object.assign({}, a, { stars, cpue: c, catches: cs.length });
   const wEnd = a.water != null ? a.water : curWater(Date.now());
   if (cs.length === 0 && a.end - a.start >= 900000) await addBlank(a.start, wEnd);   // bredouille automatique (15 min minimum)
-  const saved = Object.assign({ id: a.id, water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, gps: gpsSummary(a.gps, a.start, a.end), touches: a.touches, touchLog: a.touchLog || [], pred: a.pred || null, blank: cs.length === 0, stars, cpue: c, catches: cs.length, note: '' }, sessSnapshot(a));
+  const saved = Object.assign({ id: a.id, water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, gps: gpsSummary(a.gps, a.start, a.end), touches: a.touches, wx: a.wx || null, air: a.air != null ? a.air : null, touchLog: a.touchLog || [], pred: a.pred || null, blank: cs.length === 0, stars, cpue: c, catches: cs.length, note: '' }, sessSnapshot(a));
   await db.put('sessions', saved); if (S.sessDays) S.sessDays.add(dateKey(a.start));
   S.active = null; await db.cfgSet('activeSession', null); showWake(); S.lastId = null; renderLast();
   let box = $('#sessSummary'); if (!box) { box = document.createElement('div'); box.id = 'sessSummary'; box.className = 'card'; $('#tab-session').insertBefore(box, $('#tab-session .card:nth-of-type(2)')); }
@@ -806,6 +807,30 @@ async function saveCatch() {
   } else rec = await addCatch(f);
   S.lastId = rec.id; clearForm();
   const cat = category(rec.species, rec.size, S.params); toast((old ? 'Prise corrigée : ' : '') + rec.species + ' ' + rec.size + ' cm · ' + cat + (rec.zoneNote ? ' · zone ' + rec.zoneNote : '')); renderAll(); renderLast();
+}
+/* Démarrage (météo, eau, air) et annulation d'une session */
+function initStart() {
+  let mode = null, wx = ''; const $p = $('#startPanel'), $c = $('#cancelPanel');
+  const num = (id, lo, hi) => { const x = parseFloat(String($(id).value).replace(',', '.')); return isFinite(x) && x >= lo && x <= hi ? x : null; };
+  const open = m => { mode = m; wx = ''; $('#startTitle').textContent = m === 'kayak' ? 'Départ en kayak / bateau' : 'Départ à pied'; document.querySelectorAll('.wxbtn').forEach(b => b.setAttribute('aria-pressed', 'false')); $('#sWater').value = ''; $('#sAir').value = ''; $p.hidden = false; renderSession(); };
+  $('#btnStartKayak').addEventListener('click', () => open('kayak')); $('#btnStartFoot').addEventListener('click', () => open('pied'));
+  document.querySelectorAll('.wxbtn').forEach(b => b.addEventListener('click', () => { wx = wx === b.dataset.wx ? '' : b.dataset.wx; document.querySelectorAll('.wxbtn').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.wx === wx))); }));
+  $('#btnGoBack').addEventListener('click', () => { $p.hidden = true; renderSession(); });
+  $('#btnGo').addEventListener('click', async () => {
+    const wv = String($('#sWater').value).trim(), av = String($('#sAir').value).trim(), water = num('#sWater', 0, 35), air = num('#sAir', -15, 45);
+    if (wv && water == null) return toast("Eau : entrez une température entre 0 et 35 °C.");
+    if (av && air == null) return toast("Air : entrez une température entre -15 et 45 °C.");
+    $p.hidden = true; await startSession(mode, { wx: wx || null, water, air });
+  });
+  $('#btnCancelSess').addEventListener('click', () => { $c.hidden = false; renderSession(); });
+  $('#btnCancelBack').addEventListener('click', () => { $c.hidden = true; renderSession(); });
+  const cancel = async withCatches => {
+    const a = S.active; if (!a) { $c.hidden = true; return; }
+    if (withCatches) { const del = sessionCatches(); for (const c of del) { await db.del('prises', c.id); if (c.photoId != null) { try { await db.del('photos', c.photoId); } catch (e) {} } } const ids = new Set(del.map(c => c.id)); S.catches = S.catches.filter(c => !ids.has(c.id)); S.cal = calibrateWeights(S.catches); }
+    stopWatch(); wakeOff(); clearInterval(S.timer); S.active = null; await db.cfgSet('activeSession', null); S.lastId = null; S.editing = null; $c.hidden = true;
+    renderAll(); renderLast(); showWake(); toast(withCatches ? 'Session et prises supprimées.' : 'Session annulée.');
+  };
+  $('#btnCancelAll').addEventListener('click', () => cancel(true)); $('#btnCancelOnly').addEventListener('click', () => cancel(false));
 }
 /* Dernière prise : Annuler (avec Rétablir pendant 10 s) / Modifier */
 function renderLast() {
@@ -1054,6 +1079,7 @@ function sessFicheHtml(rec, print) {
   const sky = m ? (m.code != null && m.code >= 51 ? 'pluie' : m.cloud != null ? (m.cloud >= 60 ? 'couvert' : 'dégagé') : null) : null;
   h += '<h4>Conditions pendant la session</h4><table class="sf-kv">'
     + (m ? kv('Météo', [sky, m.temp != null ? Math.round(m.temp) + ' °C' : null, m.wind != null ? 'vent ' + cardinal(m.dir) + ' ' + Math.round(m.wind) + ' km/h' + (m.gust != null ? ' (rafales ' + Math.round(m.gust) + ')' : '') : null].filter(Boolean).join(' · ')) + (m.press != null ? kv('Pression', Math.round(m.press) + ' hPa' + (m.pTrend != null ? (m.pTrend > 0.5 ? ', en hausse' : m.pTrend < -0.5 ? ', en baisse' : ', stable') : '')) : '') : kv('Météo', '<span class="muted">non enregistrée</span>'))
+    + (rec.wx || rec.air != null ? kv('Noté au départ', [({ soleil: 'Soleil', couvert: 'Couvert', pluie: 'Pluie' })[rec.wx], rec.air != null ? 'air ' + fr1(rec.air) + ' °C' : null].filter(Boolean).join(' · ')) : '')
     + (tideLine ? kv('Marée (estimée)', tideLine) : '') + (cr ? kv('Courant', cr) : '') + (rec.water != null ? kv('Eau de l\'étang', fr1(rec.water) + ' °C') : '') + (cond.moon ? kv('Lune', esc(cond.moon.name) + ' ' + cond.moon.illum + ' %') : '') + '</table>';
   // prises
   h += '<h4>Prises</h4>';
@@ -1187,12 +1213,10 @@ function buildSettings() {
 
 /* ---- Branchements ---- */
 function bind() {
-  $('#btnStartKayak').addEventListener('click', () => startSession('kayak')); $('#btnStartFoot').addEventListener('click', () => startSession('pied')); $('#btnEnd').addEventListener('click', endSession);
+  initStart(); $('#btnEnd').addEventListener('click', endSession);
   $('#btnSaveCatch').addEventListener('click', saveCatch);
   $('#fSpecies').addEventListener('change', sessCount); $('#fSpecies').addEventListener('input', sessCount); setInterval(sessCount, 700);
-  const wInfo = () => { const L = S.waterLog || [], l = L[L.length - 1]; $('#sessWaterInfo').textContent = l ? 'Dernière mesure : ' + String(l.v).replace('.', ',') + ' °C à ' + fmtTime(l.ts) + ' (' + fmtDateFr(dateKey(l.ts)) + '). Elle est reprise automatiquement dans vos prises et vos sorties sans prise.' : 'Aucune mesure notée.'; };
-  const noteWater = async () => { const x = parseFloat(String($('#sessWater').value).replace(',', '.')); if (!isFinite(x) || x < 0 || x > 35) return toast('Entrez une température entre 0 et 35 °C.'); const ts = Date.now(); S.waterLog = (S.waterLog || []).concat([{ ts, v: x }]).slice(-500); await db.cfgSet('waterLog', S.waterLog); if (S.active) { S.active.water = x; await db.cfgSet('activeSession', S.active); } $('#sessWater').value = ''; wInfo(); renderBriefing(); toast('Eau notée : ' + String(x).replace('.', ',') + ' °C'); };
-  $('#btnWaterSave').addEventListener('click', noteWater); $('#sessWater').addEventListener('keydown', e => { if (e.key === 'Enter') noteWater(); }); wInfo();
+
   initLast();
   initSessUI();
   $('#btnGenFiche').addEventListener('click', () => generateFiche()); $('#btnRefreshToday').addEventListener('click', async () => { await refreshForecast(true); renderBriefing(); toast('Conditions du jour actualisées.'); });

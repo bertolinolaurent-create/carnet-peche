@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=48">
+<link rel="stylesheet" href="style.css?v=49">
 </head>
 <body>
 
@@ -69,25 +69,33 @@
   <!-- 2. SESSION -->
   <section id="tab-session" class="view">
     <div class="card">
-      <h2>Session</h2>
-      <div class="timer" id="chrono">00:00:00</div>
+      <div class="scount sc3" id="sessCount"></div>
+      <p class="muted sc-sub" id="scTitle"></p>
       <div class="stats">
         <div><b id="distKm">0,00</b><span>km</span></div>
         <div><b id="distSteps">0</b><span>pas</span></div>
         <div><b id="sessStars"></b><span>session</span></div>
       </div>
-      <div class="waterrow"><label><span data-ico="therm" data-s="18"></span> Eau de l'étang (°C), lue sur le sondeur<input id="sessWater" class="field" type="number" step="0.1" min="0" max="35" inputmode="decimal" placeholder="14,5"></label><button class="btn ghost" id="btnWaterSave">Noter</button></div>
-      <p class="muted" id="sessWaterInfo">Aucune mesure notée.</p>
       <p class="muted gpsinfo" id="gpsInfo" hidden></p>
-      <div class="row">
-        <button class="btn" id="btnStartKayak"><span data-ico="play" data-s="16"></span> Démarrer kayak / annexe</button>
-        <button class="btn" id="btnStartFoot"><span data-ico="play" data-s="16"></span> Démarrer à pied</button>
-        <button class="btn danger" id="btnEnd" hidden>Fin de session</button>
+      <div class="actrow" id="startRow"><button class="btn bigbtn go" id="btnStartKayak" aria-label="Démarrer en kayak ou bateau"><span data-ico="boat" data-s="44"></span></button><button class="btn bigbtn go" id="btnStartFoot" aria-label="Démarrer à pied"><span data-ico="walk" data-s="44"></span></button></div>
+      <p class="muted startlbl" id="startLbl">Kayak / bateau · À pied</p>
+      <div class="startpanel" id="startPanel" hidden>
+        <h3 id="startTitle">Départ</h3>
+        <p class="muted" style="margin:0 0 4px">Météo</p>
+        <div class="wxrow"><button type="button" class="btn ghost wxbtn" data-wx="soleil" aria-pressed="false"><span data-ico="sun" data-s="28"></span>Soleil</button><button type="button" class="btn ghost wxbtn" data-wx="couvert" aria-pressed="false"><span data-ico="cloud" data-s="28"></span>Couvert</button><button type="button" class="btn ghost wxbtn" data-wx="pluie" aria-pressed="false"><span data-ico="rain" data-s="28"></span>Pluie</button></div>
+        <div class="grid2"><label>Eau (°C)<input id="sWater" class="field" type="number" step="0.1" min="0" max="35" inputmode="decimal" placeholder="14,5"></label><label>Air (°C)<input id="sAir" class="field" type="number" step="0.5" min="-15" max="45" inputmode="decimal" placeholder="9"></label></div>
+        <p class="muted" style="margin:4px 0">Tout est facultatif : vous pouvez démarrer sans rien saisir.</p>
+        <div class="row"><button class="btn go2" id="btnGo">Démarrer</button><button class="btn ghost" id="btnGoBack">Retour</button></div>
+      </div>
+      <div class="actrow" id="endRow" hidden><button class="btn danger endbtn" id="btnEnd">Fin de session</button><button class="btn ghost cancelbtn" id="btnCancelSess">Annuler la session</button></div>
+      <div class="startpanel" id="cancelPanel" hidden>
+        <p style="margin:0 0 8px"><b>Annuler cette session ?</b> Elle ne sera pas enregistrée (ni fiche, ni distance, ni touches).</p>
+        <div class="row"><button class="btn danger" id="btnCancelAll">Supprimer la session et ses prises</button><button class="btn ghost" id="btnCancelOnly">Supprimer la session seulement</button><button class="btn ghost" id="btnCancelBack">Retour</button></div>
       </div>
     </div>
     <div class="card">
       <h2>Nouvelle prise</h2>
-      <div class="actrow"><button class="btn bigbtn" id="btnVoice" aria-label="Dictée vocale"><span data-ico="mic" data-s="44"></span></button><button class="btn bigbtn" id="btnTouch" aria-label="Touche, suivi ou décroché"><span data-ico="bolt" data-s="44"></span></button></div><div class="row touchpick" id="touchPick" hidden><button type="button" class="btn" data-touch="touche">Touche</button><button type="button" class="btn" data-touch="suivi">Suivi</button><button type="button" class="btn" data-touch="decroche">Décroché</button></div>
+      <div class="actrow"><button class="btn bigbtn" id="btnVoice" aria-label="Dictée vocale"><span data-ico="mic" data-s="44"></span></button><button class="btn bigbtn" id="btnTouch" aria-label="Touche, suivi ou décroché"><span data-ico="bolt" data-s="44"></span></button><label class="btn ghost bigbtn" id="btnPhotoBig" aria-label="Photo"><span data-ico="camera" data-s="44"></span><input id="fPhoto" type="file" accept="image/*" hidden></label></div><div id="photoPrev" class="muted"></div><div class="row touchpick" id="touchPick" hidden><button type="button" class="btn" data-touch="touche">Touche</button><button type="button" class="btn" data-touch="suivi">Suivi</button><button type="button" class="btn" data-touch="decroche">Décroché</button></div>
       <input id="voiceText" class="field" placeholder="Ex. : Loup 48 cm, cassure, surface, stickbait, point 14, eau 17 degrés"><div class="row"><button class="btn small ghost" id="btnParse">Analyser le texte</button></div><div id="voiceResult" class="muted" aria-live="polite"></div>
       <div class="grid2">
         <label>Espèce<select id="fSpecies" class="field"><option>Loup</option><option>Daurade</option><option>Seiche</option></select></label>
@@ -104,10 +112,8 @@
         <label>Courant observé<select id="fCurrent" class="field"><option value="">—</option><option>entrant</option><option>sortant</option><option>nul</option></select></label>
       </div>
       <label>Notes<textarea id="fNotes" class="field" rows="2"></textarea></label>
-      <div id="photoPrev" class="muted"></div><div class="row"><label class="btn ghost filebtn"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-5px"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg> Photo<input id="fPhoto" type="file" accept="image/*" hidden></label><button class="btn" id="btnSaveCatch">Enregistrer la prise</button></div>
+      <div class="row"><button class="btn savebtn" id="btnSaveCatch">Enregistrer la prise</button></div>
       <div class="lastcatch" id="lastCatch" hidden></div>
-      <p class="muted" id="scTitle" style="margin:12px 0 4px"></p>
-      <div class="scount" id="sessCount"></div>
     </div>
     <div class="card"><details><summary><b>Ajouter une sortie sans prise (passée)</b></summary>
       <p class="muted">Les sorties à zéro poisson rendent « Jours semblables » plus honnête. Une session terminée sans aucune prise (au moins 15 minutes) est ajoutée automatiquement ; les touches, suivis et décrochés ne comptent pas comme des prises.</p>
@@ -249,7 +255,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=5"></script>
-<script src="engine.js?v=42"></script>
-<script src="features.js?v=29"></script>
+<script src="engine.js?v=43"></script>
+<script src="features.js?v=30"></script>
 </body>
 </html>
