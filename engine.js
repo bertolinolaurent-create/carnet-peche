@@ -718,10 +718,11 @@ function startWatch() {
   S.watch = navigator.geolocation.watchPosition(p => {
     if (!S.active || p.coords.accuracy > 30) return; const a = S.active, g = gpsAcc(a), t = Date.now(), pt = { lat: p.coords.latitude, lon: p.coords.longitude };
     const seen = S.lastSeen || (a.lastSeen || null);
+    let flag = 0;
     if (S.last) {
       const d = haversine(S.last, pt), dt = seen ? t - seen : 0;
       if (dt > GAP_MS && d >= 50) {                                   // coupure : estimé en ligne droite si la vitesse est plausible
-        if (d / 1000 / (dt / 3600000) <= V_MAX) { a.dist += d / 1000; g.estKm += d / 1000; g.est += dt; } else g.lost += dt;
+        if (d / 1000 / (dt / 3600000) <= V_MAX) { a.dist += d / 1000; g.estKm += d / 1000; g.est += dt; flag = 1; } else { g.lost += dt; flag = 2; }
       } else {
         if (d > 200) { S.lastSeen = t; return; }                      // saut aberrant du GPS
         g.cov += dt;
@@ -729,6 +730,7 @@ function startWatch() {
         a.dist += d / 1000;
       }
     }
+    { const tk = a.track || (a.track = []), lp = tk[tk.length - 1]; if (!lp || flag || haversine({ lat: lp[0], lon: lp[1] }, pt) >= 12) tk.push([+pt.lat.toFixed(5), +pt.lon.toFixed(5), t].concat(flag ? [flag] : [])); }
     S.last = pt; S.lastSeen = t; a.last = pt; a.lastSeen = t; if (++n % 5 === 0) saveActive();
   }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
@@ -747,7 +749,7 @@ function gpsSummary(g, startTs, endTs) {   // couverture GPS de la session
 }
 async function startSession(mode, info) {
   info = info || {};
-  S.active = { id: Date.now(), start: Date.now(), mode, wx: info.wx || null, air: info.air != null ? info.air : null, water: info.water != null ? info.water : undefined, dist: 0, touches: 0, touchLog: [], blank: false, pred: predFor(Date.now()), gps: { cov: 0, est: 0, lost: 0, estKm: 0 } }; S.last = null; S.lastSeen = Date.now(); S.active.lastSeen = S.lastSeen; if (S.active.water === undefined) delete S.active.water; await db.cfgSet('activeSession', S.active);
+  S.active = { id: Date.now(), start: Date.now(), mode, wx: info.wx || null, air: info.air != null ? info.air : null, water: info.water != null ? info.water : undefined, dist: 0, touches: 0, touchLog: [], blank: false, pred: predFor(Date.now()), gps: { cov: 0, est: 0, lost: 0, estKm: 0 }, track: [] }; S.last = null; S.lastSeen = Date.now(); S.active.lastSeen = S.lastSeen; if (S.active.water === undefined) delete S.active.water; await db.cfgSet('activeSession', S.active);
   if (info.water != null) { S.waterLog = (S.waterLog || []).concat([{ ts: Date.now(), v: info.water }]).slice(-500); await db.cfgSet('waterLog', S.waterLog); renderBriefing(); }
   { const k = dateKey(Date.now()); if (!S.preds) S.preds = {}; if (S.active.pred && !S.preds[k]) { S.preds[k] = S.active.pred; db.cfgSet('preds', S.preds); } } startWatch(); wakeOn(); tickStart(); renderSession(); const pre = $('#sessSummary'); if (pre) pre.innerHTML = '';
   if (mode === 'kayak' && S.forecast) { const B = buildBriefing(dateKey(Date.now())); if (B.saf && B.saf.kayak.level === 'red') toast('Sécurité : ' + B.saf.kayak.text); }
@@ -764,7 +766,7 @@ async function endSession() {
   const cs = sessionCatches(), stars = sessionStars(cs, S.params), c = cpue(a, cs, S.params), rec = Object.assign({}, a, { stars, cpue: c, catches: cs.length });
   const wEnd = a.water != null ? a.water : curWater(Date.now());
   if (cs.length === 0 && a.end - a.start >= 900000) await addBlank(a.start, wEnd);   // bredouille automatique (15 min minimum)
-  const saved = Object.assign({ id: a.id, water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, gps: gpsSummary(a.gps, a.start, a.end), touches: a.touches, wx: a.wx || null, air: a.air != null ? a.air : null, touchLog: a.touchLog || [], pred: a.pred || null, blank: cs.length === 0, stars, cpue: c, catches: cs.length, note: '' }, sessSnapshot(a));
+  const saved = Object.assign({ id: a.id, water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, gps: gpsSummary(a.gps, a.start, a.end), track: a.track || [], touches: a.touches, wx: a.wx || null, air: a.air != null ? a.air : null, touchLog: a.touchLog || [], pred: a.pred || null, blank: cs.length === 0, stars, cpue: c, catches: cs.length, note: '' }, sessSnapshot(a));
   await db.put('sessions', saved); if (S.sessDays) S.sessDays.add(dateKey(a.start));
   S.active = null; await db.cfgSet('activeSession', null); showWake(); S.lastId = null; renderLast();
   let box = $('#sessSummary'); if (!box) { box = document.createElement('div'); box.id = 'sessSummary'; box.className = 'card'; $('#tab-session').insertBefore(box, $('#tab-session .card:nth-of-type(2)')); }
@@ -1053,6 +1055,85 @@ function sessSnapshot(a) {
   try { const s = sunTimes(dateKey(a.start), S.params.lat, S.params.lon); snap.sun = { sunrise: s.sunrise, sunset: s.sunset }; } catch (e) {}
   return snap;
 }
+/* ---- Tracé GPS de la session (fiche) ---- */
+const TR_C0 = [249, 168, 212], TR_C1 = [91, 33, 182];   // rose clair -> violet foncé
+const trCol = a => { a = Math.max(0, Math.min(1, a)); return '#' + [0, 1, 2].map(i => Math.round(TR_C0[i] + (TR_C1[i] - TR_C0[i]) * a).toString(16).padStart(2, '0')).join(''); };
+const KIND_COL = { m: '#16a34a', n: '#f59e0b', s: '#0ea5e9' };
+let SESSD = null, SESSMAP = null;
+function traceData(rec, cs) {
+  const tr = (rec.track || []).filter(p => p && isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2])); if (tr.length < 2) return null;
+  const near = ts => { let b = tr[0], bd = Infinity; tr.forEach(p => { const d = Math.abs(p[2] - ts); if (d < bd) { bd = d; b = p; } }); return b; };
+  const t0 = tr[0][2], t1 = Math.max(tr[tr.length - 1][2], t0 + 1);
+  const catches = cs.map((c, i) => { const p = c.lat != null && c.lon != null ? [c.lat, c.lon] : near(c.ts); return { n: i + 1, lat: p[0], lon: p[1], kind: c.species === 'Seiche' ? 's' : (isMaille(c, S.params) ? 'm' : 'n') }; });
+  const evs = (rec.touchLog || []).map(e => { const p = e.lat != null && e.lon != null ? [e.lat, e.lon] : near(e.ts); return { lat: p[0], lon: p[1], type: e.type }; });
+  const a = tr[0], b = tr[tr.length - 1], same = haversine({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }) < 150;
+  const marks = catches.map(c => [c.lat, c.lon]).concat(evs.map(e => [e.lat, e.lon])), hz = (z, p) => haversine({ lat: z.lat, lon: z.lon }, { lat: p[0], lon: p[1] });
+  const zones = S.zones.filter(z => z.lat != null && z.lon != null).map(z => Object.assign({}, z, { _u: marks.some(m => hz(z, m) < 500) })).filter(z => z._u || tr.some((p, i) => i % 2 === 0 && hz(z, p) < 420));   // zones utilisées ou traversées
+  return { tr, t0, t1, catches, evs, same, a, b, zones };
+}
+const flagP = (x, y, col, dir) => '<path d="M' + x + ' ' + y + 'V' + (y - 26) + '" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M' + x + ' ' + (y - 26) + 'h' + 18 * dir + 'l' + (-5.5 * dir) + ' 6.5l' + 5.5 * dir + ' 6.5H' + x + 'z" fill="' + col + '" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>';
+function flagsSvg(D, P) {   // départ = drapeau vert, arrivée = drapeau rouge ; même lieu : un socle, deux drapeaux
+  const [xa, ya] = P(D.a[0], D.a[1]), [xb, yb] = P(D.b[0], D.b[1]), f = v => +v.toFixed(1);
+  if (D.same) return '<circle cx="' + f(xa) + '" cy="' + f(ya) + '" r="8" fill="#fff" stroke="#5b21b6" stroke-width="2.4"/>' + flagP(f(xa - 3), f(ya - 2), '#16a34a', -1) + flagP(f(xa + 3), f(ya - 2), '#dc2626', 1);
+  return '<circle cx="' + f(xa) + '" cy="' + f(ya) + '" r="3.5" fill="#fff"/>' + flagP(f(xa), f(ya), '#16a34a', 1) + '<circle cx="' + f(xb) + '" cy="' + f(yb) + '" r="3.5" fill="#fff"/>' + flagP(f(xb), f(yb), '#dc2626', 1);
+}
+function mapSvg(D, box, W, pad, big, labels) {
+  const lat0 = (box[0] + box[2]) / 2, kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 111320;
+  const x0 = box[1] * kx, x1 = box[3] * kx, y0 = box[0] * ky, y1 = box[2] * ky, sc = (W - pad[0] - pad[1]) / (x1 - x0), H = Math.round((y1 - y0) * sc + pad[2] + pad[3]);
+  const P = (la, lo) => [pad[0] + (lo * kx - x0) * sc, H - (pad[3] + (la * ky - y0) * sc)], inb = (la, lo) => la >= box[0] && la <= box[2] && lo >= box[1] && lo <= box[3];
+  const o = ['<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Tracé de la sortie" style="border-radius:12px;display:block;background:#0b2a40"><rect width="' + W + '" height="' + H + '" fill="#0b2a40"/>'];
+  D.zones.forEach(z => {
+    if (!inb(z.lat, z.lon) && !(z.polygon && z.polygon.some(p => inb(p.lat, p.lon)))) return;
+    if (z.polygon && z.polygon.length >= 3) { const pts = z.polygon.map(p => P(p.lat, p.lon).map(v => v.toFixed(1)).join(',')).join(' '); o.push('<polygon points="' + pts + '" fill="' + esc(z.color) + '" fill-opacity=".2" stroke="' + esc(z.color) + '" stroke-width="1.4"/>'); }
+    else { const [cx, cy] = P(z.lat, z.lon), r = 420 * sc; o.push('<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + esc(z.color) + '" fill-opacity=".16" stroke="' + esc(z.color) + '" stroke-width="1.2" stroke-dasharray="4 3"/>'); if (labels) { const hw = z.name.length * 3.2, lx = Math.max(hw + 4, Math.min(W - hw - 4, cx)); o.push('<text x="' + lx.toFixed(1) + '" y="' + Math.min(H - 26, cy + r + 14).toFixed(1) + '" font-size="' + (10.5 * big).toFixed(1) + '" fill="' + esc(z.color) + '" text-anchor="middle" font-weight="600">' + esc(z.name) + '</text>'); } }
+  });
+  const L = (x1 - x0) > 2000 ? 500 : 200; o.push('<path d="M' + (W - 12 - L * sc).toFixed(1) + ' ' + (H - 12) + ' h' + (L * sc).toFixed(1) + '" stroke="#cbd5e1" stroke-width="2"/><text x="' + (W - 12 - L * sc).toFixed(1) + '" y="' + (H - 17) + '" font-size="9.5" fill="#cbd5e1">' + L + ' m</text>');
+  const seg = (p, q, k) => { const a = P(p[0], p[1]), b = P(q[0], q[1]); return '<path d="M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + 'L' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) + '" ' + k + ' fill="none" stroke-linecap="round"/>'; };
+  const line = []; for (let i = 0; i < D.tr.length - 1; i++) { const p = D.tr[i], q = D.tr[i + 1]; if (!(inb(p[0], p[1]) || inb(q[0], q[1])) || q[3] === 2) continue; line.push([p, q]); }
+  line.forEach(([p, q]) => o.push(seg(p, q, 'stroke="#fff" stroke-opacity=".5" stroke-width="' + (6.5 * big).toFixed(1) + '"')));
+  line.forEach(([p, q]) => o.push(q[3] === 1 ? seg(p, q, 'stroke="#fde68a" stroke-width="' + (3 * big).toFixed(1) + '" stroke-dasharray="2 5"') : seg(p, q, 'stroke="' + trCol(((p[2] + q[2]) / 2 - D.t0) / (D.t1 - D.t0)) + '" stroke-width="' + (3.4 * big).toFixed(1) + '"')));
+  if (inb(D.a[0], D.a[1]) || inb(D.b[0], D.b[1])) o.push(flagsSvg(D, P));
+  D.catches.forEach(c => { if (!inb(c.lat, c.lon)) return; const [x, y] = P(c.lat, c.lon); o.push('<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (9 * big).toFixed(1) + '" fill="' + KIND_COL[c.kind] + '" stroke="#fff" stroke-width="1.6"/><text x="' + x.toFixed(1) + '" y="' + (y + 4 * big).toFixed(1) + '" font-size="' + (11 * big).toFixed(1) + '" fill="#fff" text-anchor="middle" font-weight="700">' + c.n + '</text>'); });
+  D.evs.forEach(e => { if (!inb(e.lat, e.lon)) return; const [x, y] = P(e.lat, e.lon), d = 'M' + (x - 5).toFixed(1) + ' ' + (y - 5).toFixed(1) + 'l10 10M' + (x + 5).toFixed(1) + ' ' + (y - 5).toFixed(1) + 'l-10 10'; o.push('<path d="' + d + '" stroke="#fff" stroke-width="5.4" stroke-linecap="round"/><path d="' + d + '" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round"/>'); });
+  o.push('</svg>'); return o.join('');
+}
+function traceBlock(rec, cs, print) {
+  const D = traceData(rec, cs); SESSD = D; if (!D) return '';
+  const laAll = D.tr.map(p => p[0]).concat(D.catches.map(c => c.lat), D.evs.map(e => e.lat)), loAll = D.tr.map(p => p[1]).concat(D.catches.map(c => c.lon), D.evs.map(e => e.lon)), mLa = 0.0055, mLo = 0.0075;
+  const box = [Math.min.apply(0, laAll) - mLa, Math.min.apply(0, loAll) - mLo, Math.max.apply(0, laAll) + mLa, Math.max.apply(0, loAll) + mLo];
+  const main = mapSvg(D, box, 340, [10, 10, 14, 22], 1, true);
+  const wide = (box[3] - box[1]) * 111320 * Math.cos(box[0] * Math.PI / 180) > 1500, marks = D.catches.map(c => [c.lat, c.lon]).concat(D.evs.map(e => [e.lat, e.lon]));
+  const zs = D.zones.filter(z => z._u).slice(0, 4);
+  const ins = wide && zs.length ? '<div class="sf-ins" style="grid-template-columns:repeat(' + Math.min(2, zs.length) + ',minmax(0,1fr))">' + zs.map(z => '<div><p class="muted">Zoom : ' + esc(z.name) + '</p>' + mapSvg(D, [z.lat - 0.0075, z.lon - 0.0105, z.lat + 0.0075, z.lon + 0.0105], 165, [6, 6, 8, 8], 0.85, false) + '</div>').join('') + '</div>' : '';
+  const flag = c => '<svg width="14" height="16" viewBox="0 0 14 16" style="vertical-align:-3px"><path d="M2 15V1" stroke="#64748b" stroke-width="1.6"/><path d="M2 1h10l-3 3.5 3 3.5H2z" fill="' + c + '"/></svg>';
+  const dot = c => '<b class="lg-dot" style="background:' + c + '"></b>';
+  const hasS = D.catches.some(c => c.kind === 's');
+  const legend = '<div class="sf-leg"><span><i class="lg-bar"></i>' + fmtTime(D.t0) + ' → ' + fmtTime(D.t1) + '</span><span>' + dot(KIND_COL.m) + ' maillé</span><span>' + dot(KIND_COL.n) + ' non maillé</span>' + (hasS ? '<span>' + dot(KIND_COL.s) + ' seiche</span>' : '') + (D.evs.length ? '<span class="lg-x">✕ <em>touche / suivi / décroché</em></span>' : '') + (D.tr.some(p => p[3] === 1) ? '<span><b class="lg-gap"></b> coupure GPS (estimé)</span>' : '') + '<span>' + flag('#16a34a') + ' départ ' + fmtTime(D.a[2]) + ' · ' + flag('#dc2626') + ' arrivée ' + fmtTime(D.b[2]) + (D.same ? ' <em>(même point)</em>' : '') + '</span></div>';
+  return '<h4>Tracé de la sortie</h4><div class="sf-map">' + (print ? '' : '<div id="sfLeaf" hidden></div>') + '<div id="sfSvg">' + main + ins + '</div>' + (print ? '' : '<div class="row"><button type="button" class="btn ghost small" id="sfMapToggle" hidden>Voir le dessin simplifié</button></div>') + legend + '<p class="muted sf-note">Les numéros suivent la liste des prises ci-dessous.</p></div>';
+}
+let _leaf = null;
+function loadLeaf() { if (window.L) return Promise.resolve(); if (_leaf) return _leaf; _leaf = new Promise((res, rej) => { if (!document.querySelector('link[href^="leaflet.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'leaflet.css'; document.head.appendChild(l); } const s = document.createElement('script'); s.src = 'leaflet.js'; s.onload = res; s.onerror = () => { _leaf = null; rej(new Error('leaflet')); }; document.head.appendChild(s); }); return _leaf; }
+async function initSessMap(id) {
+  const box = $('#sfLeaf'), D = SESSD; if (!box || !D || navigator.onLine === false) return;
+  try { await loadLeaf(); } catch (e) { return; }
+  if (!SESSOPEN || SESSOPEN.id !== id || !document.body.contains(box)) return;
+  try {
+    box.hidden = false; if (SESSMAP) { SESSMAP.remove(); SESSMAP = null; }
+    const m = SESSMAP = L.map(box, { zoomControl: true }); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagerie © Esri' }).addTo(m);
+    const bounds = L.latLngBounds(D.tr.map(p => [p[0], p[1]]));
+    D.zones.forEach(z => { if (z.polygon && z.polygon.length >= 3) L.polygon(z.polygon.map(p => [p.lat, p.lon]), { color: z.color, weight: 2, fillOpacity: 0.2 }).bindTooltip(z.name).addTo(m); else if (bounds.pad(0.4).contains([z.lat, z.lon])) L.circle([z.lat, z.lon], { radius: 420, color: z.color, weight: 2, dashArray: '4 3', fillOpacity: 0.15 }).bindTooltip(z.name).addTo(m); });
+    for (let i = 0; i < D.tr.length - 1; i++) { const p = D.tr[i], q = D.tr[i + 1]; if (q[3] === 2) continue; const ll = [[p[0], p[1]], [q[0], q[1]]]; L.polyline(ll, { color: '#fff', opacity: 0.5, weight: 8, lineCap: 'round' }).addTo(m); L.polyline(ll, q[3] === 1 ? { color: '#fde68a', weight: 3, dashArray: '2 7' } : { color: trCol(((p[2] + q[2]) / 2 - D.t0) / (D.t1 - D.t0)), weight: 4, lineCap: 'round' }).addTo(m); }
+    const ic = (html, w, h, ax, ay) => L.divIcon({ className: 'sfpin', html, iconSize: [w, h], iconAnchor: [ax, ay] });
+    const fl = (col, dir) => '<path d="M0 0V-26" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M0 -26h' + 18 * dir + 'l' + (-5.5 * dir) + ' 6.5l' + 5.5 * dir + ' 6.5H0z" fill="' + col + '" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>';
+    const svgIcon = inner => '<svg width="64" height="50" viewBox="-32 -38 64 50" style="overflow:visible">' + inner + '</svg>';
+    if (D.same) L.marker([D.a[0], D.a[1]], { icon: ic(svgIcon('<circle r="8" fill="#fff" stroke="#5b21b6" stroke-width="2.4"/><g transform="translate(-3,-2)">' + fl('#16a34a', -1) + '</g><g transform="translate(3,-2)">' + fl('#dc2626', 1) + '</g>'), 64, 50, 32, 38) }).addTo(m);
+    else { L.marker([D.a[0], D.a[1]], { icon: ic(svgIcon('<circle r="3.5" fill="#fff"/>' + fl('#16a34a', 1)), 64, 50, 32, 38) }).addTo(m); L.marker([D.b[0], D.b[1]], { icon: ic(svgIcon('<circle r="3.5" fill="#fff"/>' + fl('#dc2626', 1)), 64, 50, 32, 38) }).addTo(m); }
+    D.catches.forEach(c => L.marker([c.lat, c.lon], { icon: ic('<div class="sfnum" style="background:' + KIND_COL[c.kind] + '">' + c.n + '</div>', 24, 24, 12, 12), zIndexOffset: 500 }).addTo(m));
+    D.evs.forEach(e => L.marker([e.lat, e.lon], { icon: ic('<svg width="20" height="20" viewBox="-10 -10 20 20"><path d="M-5-5l10 10M5-5l-10 10" stroke="#fff" stroke-width="5.4" stroke-linecap="round"/><path d="M-5-5l10 10M5-5l-10 10" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round"/></svg>', 20, 20, 10, 10), zIndexOffset: 400 }).addTo(m));
+    m.fitBounds(bounds.pad(0.2)); setTimeout(() => m.invalidateSize(), 80);
+    $('#sfSvg').hidden = true; const t = $('#sfMapToggle'); if (t) { t.hidden = false; t.textContent = 'Voir le dessin simplifié'; }
+  } catch (e) { box.hidden = true; }
+}
 function sessFicheHtml(rec, print) {
   const cs = sessCatches(rec), ev = sessEvents(rec, cs), end = rec.end || rec.start, dur = (end - rec.start) / 60000, p = S.params, zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
   const gpsTxt = (() => { const g = rec.gps; if (!g || !g.tot) return ''; const f = ms => { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? h + ' h ' + String(m % 60).padStart(2, '0') : m + ' min'; }; const cov = g.cov + g.est, pc = Math.round(Math.min(100, cov * 100 / g.tot)); return 'GPS actif ' + f(g.cov) + ' sur ' + f(g.tot) + (g.est > 60000 ? ', dont ' + f(g.est) + " estimés en ligne droite (≈ " + fr1(g.estKm, 2) + ' km)' : '') + (g.lost > 120000 ? ', ' + f(g.lost) + ' sans aucune donnée' : '') + '.' + (pc < 80 || g.lost > 0.15 * g.tot ? ' <b class="sf-not">Couverture faible : la distance est probablement sous-estimée.</b>' : ''); })();
@@ -1073,6 +1154,7 @@ function sessFicheHtml(rec, print) {
     + (ev.length ? '<table class="sf-kv">' + kv("Pic d'activité", z.pic ? fmtTime(z.pic.a) + ' à ' + fmtTime(z.pic.b) + ' · ' + z.pic.cat + ' prise' + (z.pic.cat > 1 ? 's' : '') + (z.pic.tou ? ', ' + z.pic.tou + ' touche' + (z.pic.tou > 1 ? 's' : '') : '') : 'aucun (moins de 3 événements rapprochés)')
       + kv("Peu d'activité", z.calm.length ? z.calm.map(c => fmtTime(c.a) + ' à ' + fmtTime(c.b)).join(' · ') : 'aucun trou de 30 min ou plus') + '</table><p class="muted sf-note">Pic : au moins 3 événements espacés de moins de 30 min. Calme : 30 min ou plus sans prise ni touche (pause, déplacement ou absence de poisson, l\'appli ne peut pas distinguer).</p>' : '') + '</div>';
   h += '<div class="sf-panel" id="sfDist"' + (print ? '' : ' hidden') + '><h4>Distance et maillés</h4>' + (hasKm ? '<table class="sf-kv">' + kv('Poissons maillés par km', '<b>' + fr1(mail.length / km, 2) + '</b> (' + mail.length + ' sur ' + fr1(km, 2) + ' km)') + kv('Toutes les prises par km', fr1(cs.length / km, 2) + ' (' + cs.length + ' prise' + (cs.length > 1 ? 's' : '') + ')') + kv('Un maillé tous les', mail.length ? fr1(km / mail.length, 1) + ' km' : 'aucun maillé') + kv('Moyenne de vos sessions', '<span class="muted">dès 5 sessions notées</span>') + '</table><p class="muted sf-note">Le kilométrage vient du GPS de la session.' + (gpsTxt ? ' ' + gpsTxt : '') + '</p>' : '<p class="muted">Distance non mesurée (GPS inactif ou session trop courte).</p>') + '</div>';
+  h += traceBlock(rec, cs, print);
   // conditions
   const cr = (() => { const ex = (rec.tideEx || []).find(e => e.t > rec.start); return ex ? (ex.type === 'high' ? 'rentrant' : 'sortant') + ' au départ' : null; })();
   const tideLine = (rec.tideEx || []).filter(e => e.t >= rec.start - 3 * 3600000 && e.t <= end + 6 * 3600000).slice(0, 3).map(e => (e.type === 'high' ? 'haute ' : 'basse ') + fmtTime(e.t)).join(' · ');
@@ -1083,8 +1165,8 @@ function sessFicheHtml(rec, print) {
     + (tideLine ? kv('Marée (estimée)', tideLine) : '') + (cr ? kv('Courant', cr) : '') + (rec.water != null ? kv('Eau de l\'étang', fr1(rec.water) + ' °C') : '') + (cond.moon ? kv('Lune', esc(cond.moon.name) + ' ' + cond.moon.illum + ' %') : '') + '</table>';
   // prises
   h += '<h4>Prises</h4>';
-  if (cs.length) { h += '<div class="sf-list">' + cs.map(c => { const lure = [c.lureModel, c.lureColor, c.depthM != null ? fr1(c.depthM) + ' m' : null].filter(Boolean).join(', '), line2 = [c.zone ? zn(c.zone) : '', c.strata ? (STRATA_LBL[c.strata] || c.strata) : '', lure, c.notes ? '« ' + c.notes + ' »' : ''].filter(Boolean).map(esc).join(' · ');
-      return '<div class="sf-row"><div class="sf-r1"><b>' + esc(c.hhmm || fmtTime(c.ts)) + ' · ' + esc(c.species) + ' ' + (c.size != null ? String(c.size).replace('.', ',') + ' cm' : '') + '</b><span class="' + (c.species === 'Seiche' ? '' : isMaille(c, p) ? 'sf-okt' : 'sf-not') + '">' + (c.species === 'Seiche' ? '' : isMaille(c, p) ? 'maillé' : 'sous la maille') + '</span></div>' + (c.weight ? '<div class="muted">' + fr1(c.weight, 2) + ' kg' + (c.weightEst ? ' (estimé)' : '') + '</div>' : '') + (line2 ? '<div class="muted">' + line2 + '</div>' : '') + '</div>'; }).join('') + '</div>'; }
+  if (cs.length) { h += '<div class="sf-list">' + cs.map((c, ci) => { const lure = [c.lureModel, c.lureColor, c.depthM != null ? fr1(c.depthM) + ' m' : null].filter(Boolean).join(', '), line2 = [c.zone ? zn(c.zone) : '', c.strata ? (STRATA_LBL[c.strata] || c.strata) : '', lure, c.notes ? '« ' + c.notes + ' »' : ''].filter(Boolean).map(esc).join(' · ');
+      return '<div class="sf-row"><div class="sf-r1"><b><span class="sf-n">' + (ci + 1) + '</span>' + esc(c.hhmm || fmtTime(c.ts)) + ' · ' + esc(c.species) + ' ' + (c.size != null ? String(c.size).replace('.', ',') + ' cm' : '') + '</b><span class="' + (c.species === 'Seiche' ? '' : isMaille(c, p) ? 'sf-okt' : 'sf-not') + '">' + (c.species === 'Seiche' ? '' : isMaille(c, p) ? 'maillé' : 'sous la maille') + '</span></div>' + (c.weight ? '<div class="muted">' + fr1(c.weight, 2) + ' kg' + (c.weightEst ? ' (estimé)' : '') + '</div>' : '') + (line2 ? '<div class="muted">' + line2 + '</div>' : '') + '</div>'; }).join('') + '</div>'; }
   else h += '<p class="muted">Aucune prise : bredouille.</p>';
   const tc = { touche: 0, suivi: 0, decroche: 0 }; tl.forEach(t => { if (tc[t.type] != null) tc[t.type]++; });
   const parts = tl.length ? Object.keys(tc).filter(k => tc[k]).map(k => tc[k] + ' ' + TOUCH_LBL[k].toLowerCase() + (tc[k] > 1 && k !== 'suivi' ? 's' : '')) : (rec.touches ? [rec.touches + ' touche' + (rec.touches > 1 ? 's' : '')] : []);
@@ -1117,9 +1199,9 @@ async function renderSessList() {
 }
 async function openSess(id) {
   const rec = (await sessAll()).find(s => s.id === id); if (!rec) return; SESSOPEN = rec;
-  $('#sessView').innerHTML = sessFicheHtml(rec, false); $('#sessView').hidden = false; $('#sessList').hidden = true; window.scrollTo(0, 0);
+  $('#sessView').innerHTML = sessFicheHtml(rec, false); $('#sessView').hidden = false; $('#sessList').hidden = true; window.scrollTo(0, 0); initSessMap(rec.id);
 }
-function closeSess() { SESSOPEN = null; $('#sessView').hidden = true; $('#sessView').innerHTML = ''; $('#sessList').hidden = false; renderSessList(); }
+function closeSess() { SESSOPEN = null; if (SESSMAP) { try { SESSMAP.remove(); } catch (e) {} SESSMAP = null; } $('#sessView').hidden = true; $('#sessView').innerHTML = ''; $('#sessList').hidden = false; renderSessList(); }
 function printSess(rec) {
   document.querySelectorAll('#printSess').forEach(e => e.remove());
   const d = document.createElement('div'); d.id = 'printSess'; d.innerHTML = sessFicheHtml(rec, true); document.body.appendChild(d); document.body.classList.add('printing-sess');
@@ -1131,6 +1213,7 @@ function showSessFiche(id) {
   if (root.CP && CP.showTab) CP.showTab('carnet'); const b = document.querySelector('.subtabs[data-group="carnet"] [data-sub="sessions"]'); if (b) b.click(); openSess(id);
 }
 function initSessUI() {
+  document.addEventListener('click', e => { const t = e.target.closest('#sfMapToggle'); if (!t) return; const lf = $('#sfLeaf'), sv = $('#sfSvg'); if (sv.hidden) { sv.hidden = false; lf.hidden = true; t.textContent = 'Voir la carte satellite'; } else { sv.hidden = true; lf.hidden = false; t.textContent = 'Voir le dessin simplifié'; if (SESSMAP) SESSMAP.invalidateSize(); } });
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-sess]'); if (b) { const id = +b.dataset.sess; if (b.dataset.act === 'pdf') { const rec = (await sessAll()).find(s => s.id === id); if (rec) printSess(rec); } else openSess(id); return; }
     const t = e.target.closest('#sessView [data-sf]'); if (!t) return; const a = t.dataset.sf;
