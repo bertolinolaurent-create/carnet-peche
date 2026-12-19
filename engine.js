@@ -286,10 +286,11 @@ function similarDays(catches, targetKey, targetMeteoAt, topN, blanks) {
 
 /* Contrôle de fiabilité : pour chaque journée passée, on regarde ce que ses jours jumeaux (uniquement antérieurs, hors ±3 jours) auraient annoncé, puis ce qui s'est réellement passé. */
 const _btCache = {};
-function backtest(catches, sp, K, gap) {
+function backtest(catches, sp, K, gap, blanks) {
   K = K || 10; gap = gap == null ? 3 : gap;
-  const ck = sp + '|' + catches.length + '|' + (catches[0] ? catches[0].ts : 0); if (_btCache[ck]) return _btCache[ck];
+  const ck = sp + '|' + catches.length + '|' + (catches[0] ? catches[0].ts : 0) + '|' + (blanks ? blanks.length : 0); if (_btCache[ck]) return _btCache[ck];
   const g = {}; catches.forEach(c => { if (c.meteo && c.date) { const d = g[c.date] || (g[c.date] = { date: c.date, m: c.meteo, moon: c.moonAge, ts: c.ts, has: false }); if (c.species === sp) d.has = true; } });
+  (blanks || []).forEach(b => { if (b.meteo && b.date && !g[b.date]) g[b.date] = { date: b.date, m: b.meteo, moon: b.moonAge, ts: b.ts, has: false }; });   // sorties sans prise : jours où l'espèce n'a pas été prise
   const D = Object.keys(g).sort().map(k => g[k]), dayN = k => Math.round(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 86400000), out = { n: 0, base: 0, hi: { n: 0, y: 0 }, lo: { n: 0, y: 0 } };
   const feat = d => ({ wind: d.m.wind, dir: d.m.dir, press: d.m.press, pTrend: d.m.pTrend, cloud: d.m.cloud, moonAge: d.moon != null ? d.moon : moonInfo(d.ts).age, doy: doyOf(d.date) }), F = D.map(feat);
   let ys = 0;
@@ -511,9 +512,9 @@ function simHtml(B, lbl) {
   const more = mine.filter(s => !s.blank).length > 5 ? '<button type="button" class="btn ghost small" id="simMore">' + (SIMMORE ? 'Voir moins' : 'Voir plus de jours') + '</button>' : '';
   // ---- bredouilles (dates seulement)
   const bl = mine.filter(s => s.blank && s.score >= 0.5), blTxt = bl.length ? '<div class="blankline">' + ico('ban', 16) + ' Bredouilles (' + bl.length + ') : ' + bl.slice(0, 2).map(s => shortD.format(new Date(s.date + 'T12:00:00Z'))).join(' · ') + (bl.length > 2 ? ' +' + (bl.length - 2) : '') + '</div>' : '';
-  const bt = backtest(S.catches, sp), nm1 = sp === 'Loup' ? 'du loup' : 'de la daurade', pc = x => Math.round(100 * x);
-  const rel = bt.hi.n >= 8 && bt.lo.n >= 8 ? '<p class="simrel"><b>Fiabilité mesurée sur vos ' + bt.n + ' sorties passées</b> (jours voisins écartés) : quand au moins 6 jours jumeaux sur 10 avaient donné ' + nm1 + ', vous en avez pris <b>' + pc(bt.hi.y / bt.hi.n) + ' %</b> du temps (' + bt.hi.n + ' sorties) ; quand 3 sur 10 ou moins, <b>' + pc(bt.lo.y / bt.lo.n) + ' %</b> (' + bt.lo.n + ' sorties) ; en moyenne ' + pc(bt.base) + ' %.' + (S.blanks.length < 30 ? ' Vos sorties sans prise sont peu notées, ce qui gonfle ces chiffres.' : '') + '</p>' : '<p class="simrel muted">Pas assez de sorties passées avec météo pour mesurer la fiabilité.</p>';
-  return '<div class="simseg" role="group" aria-label="Espèce">' + seg + '</div><div class="simtop"><span class="simsum">' + sum + '</span><span class="cchip conf"><i class="cd ' + conf[1] + '"></i>Fiabilité ' + conf[0] + '</span></div>' + rel +
+  const bt = backtest(S.catches, sp, undefined, undefined, S.blanks), nm1 = sp === 'Loup' ? 'du loup' : 'de la daurade', pc = x => Math.round(100 * x);
+  const rel = bt.hi.n >= 8 && bt.lo.n >= 8 ? '<p class="simrel"><b>Fiabilité mesurée sur vos ' + bt.n + ' sorties</b> (anciennes et nouvelles, bredouilles comprises) : les jours annoncés bons ont donné ' + nm1 + ' <b>' + pc(bt.hi.y / bt.hi.n) + ' %</b> du temps, les jours annoncés mauvais <b>' + pc(bt.lo.y / bt.lo.n) + ' %</b> (en moyenne ' + pc(bt.base) + ' %).' + (S.blanks.length < 30 ? ' Vos sorties sans prise sont peu notées, ce qui gonfle ces chiffres.' : '') + '</p>' : '<p class="simrel muted">Pas assez de sorties passées avec météo pour mesurer la fiabilité.</p>';
+  return '<div class="simseg" role="group" aria-label="Espèce">' + seg + '</div><div class="simtop"><span class="simsum">' + sum + '</span><span class="cchip conf">' + close + ' jours comparables</span></div>' + rel +
     (plan ? plan + fr + '</div>' : '') + cards + more + blTxt +
     '<p class="muted simlegend">Bande verte : belle pêche (3–4 étoiles) · orange : moyenne · rouge : mauvaise. Points : <i class="cd ok"></i> pareil que ' + lbl + ' <i class="cd pr"></i> proche <i class="cd df"></i> différent. Seuil de ressemblance : ' + Math.round(minP * 100) + ' % (réglable dans Outils › Réglages). La saison pèse lourd dans les résultats : sur vos données, le loup se prend surtout d\'août à décembre et la daurade d\'avril à juillet. La météo et la lune affinent, elles ne décident pas.</p>';
 }
@@ -642,7 +643,7 @@ function renderDay(key, sfx, lbl, today) {
   q('tideTimes').innerHTML = '';
   const mn = B.moon; q('moonBox').className = ''; q('moonBox').innerHTML = moonHtml(mn);
   q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.filter(p => !/^Étale/.test(p.label)).map(p => '<li>' + (p.major ? '<span class="pkstar">' + SVG(IC.star, 14) + '</span> ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">L\'étoile marque l\'aube ou le crépuscule combiné à un changement de courant.</p>';
-  const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B, lbl) + (sfx === '' ? predTrackLine() : '');
+  const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B, lbl);
   if (q('waterBox')) { q('waterBox').className = ''; q('waterBox').innerHTML = waterHtml(key); }
   renderGrid(key, sfx, B, window.CP && CP.zoneScores ? CP.zoneScores(key) : null);
   B.from = from; return B;
@@ -963,11 +964,6 @@ function predVerdict(key) {
 }
 const pastille = v => v ? '<span class="pv ' + (v.ok ? 'pv-ok' : 'pv-ko') + '">Prévision ' + (v.ok ? 'valable' : 'ratée') + '</span>' : '';
 function predDetail(v) { const nm = v.sp === 'Loup' ? 'loup' : 'daurade'; return (v.fav ? 'Favorable' : 'Peu favorable') + (v.sp === 'Loup' ? ' au loup' : ' à la daurade') + ' (' + v.hit + ' jour' + (v.hit > 1 ? 's' : '') + ' proche' + (v.hit > 1 ? 's' : '') + ' sur ' + v.n + ') · résultat : ' + (v.got ? v.got + ' ' + nm + (v.got > 1 ? 's' : '') + ' maillé' + (v.got > 1 ? 's' : '') + ' pris' : 'aucun ' + nm + ' maillé pris'); }
-function predTrackLine() {
-  const days = Object.keys(S.preds || {}).filter(k => k < dateKey(Date.now()) || predVerdict(k)).sort().reverse().map(k => ({ k, v: predVerdict(k) })).filter(x => x.v).slice(0, 20), ok = days.filter(x => x.v.ok).length;
-  if (!days.length) return '<p class="muted predline">Fiabilité des prévisions : aucune sortie notée avec une prévision enregistrée pour l\'instant.</p>';
-  return '<p class="predline">Prévisions valables sur vos ' + (days.length > 1 ? days.length + ' dernières sorties' : 'dernière sortie') + ' : <b>' + ok + ' sur ' + days.length + '</b>' + (days.length < 15 ? ' <span class="muted">(trop tôt pour conclure)</span>' : '') + '</p>';
-}
 function sessSnapshot(a) {
   const mid = Math.round((a.start + a.end) / 2), snap = {};
   try { snap.cond = { meteo: meteoAt(S.forecast, mid), moon: (() => { const m = moonInfo(mid); return { name: m.name, illum: m.illum }; })() }; } catch (e) { snap.cond = {}; }
@@ -1030,7 +1026,7 @@ async function renderSessList() {
   let h = '', lastDay = '';
   all.forEach(s => { const key = dateKey(s.start), end = s.end || s.start, cs = sessCatches(s), fish = cs.filter(c => c.species !== 'Seiche'), mail = fish.filter(c => isMaille(c, S.params)).length;
     if (key !== lastDay) { h += '<h4 class="sl-day">' + longDate(key) + '</h4>'; lastDay = key; }
-    h += '<div class="sl-row"><div class="sl-main"><b>' + fmtTime(s.start) + ' → ' + fmtTime(end) + '</b> · ' + fmtDur((end - s.start) / 60000) + '<div class="muted">' + cs.length + ' prise' + (cs.length > 1 ? 's' : '') + (fish.length ? ' · ' + Math.round(mail * 100 / fish.length) + ' % maillés' : '') + ' · ' + (s.mode === 'kayak' ? 'kayak' : 'à pied') + '</div>' + (pastille(predVerdict(key)) ? '<div>' + pastille(predVerdict(key)) + '</div>' : '') + '</div><div class="sl-btn"><button type="button" class="btn small" data-sess="' + s.id + '" data-act="open">Voir</button><button type="button" class="btn small ghost" data-sess="' + s.id + '" data-act="pdf">PDF</button></div></div>'; });
+    h += '<div class="sl-row"><div class="sl-main"><b>' + fmtTime(s.start) + ' → ' + fmtTime(end) + '</b> · ' + fmtDur((end - s.start) / 60000) + '<div class="muted">' + cs.length + ' prise' + (cs.length > 1 ? 's' : '') + (fish.length ? ' · ' + Math.round(mail * 100 / fish.length) + ' % maillés' : '') + ' · ' + (s.mode === 'kayak' ? 'kayak' : 'à pied') + '</div>' + '</div><div class="sl-btn"><button type="button" class="btn small" data-sess="' + s.id + '" data-act="open">Voir</button><button type="button" class="btn small ghost" data-sess="' + s.id + '" data-act="pdf">PDF</button></div></div>'; });
   box.innerHTML = h;
 }
 async function openSess(id) {
