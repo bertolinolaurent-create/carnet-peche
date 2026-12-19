@@ -278,7 +278,7 @@ const SAFETY_RULE = { violet: 'ponton', turquoise: 'vidourle', 'bleu-mer': 'espi
 const LV = { green: '<i class="cd ok"></i>', orange: '<i class="cd pr"></i>', red: '<i class="cd df"></i>' };
 function zoneScores(key) {
   const st = S(), sim = CP.similar(15, key), good = sim.list.filter(x => x.score >= 0.4); let src, basis;
-  if (sim.hasMeteo && good.length >= 3) { src = good.flatMap(x => x.catches.map(c => [c, x.score])); basis = good.length + ' journées aux conditions proches'; } else { src = st.catches.map(c => [c, 1]); basis = 'tout votre historique (pas assez de météo comparable)'; }
+  if (sim.hasMeteo && good.length >= 3) { src = good.flatMap(x => x.catches.map(c => [c, x.score])); basis = good.length + ' journées aux conditions semblables'; } else { src = st.catches.map(c => [c, 1]); basis = 'tout votre historique (pas assez de météo comparable)'; }
   const v = {}, dd = {}; src.forEach(([c, w]) => { if (!c.zone) return; (dd[c.zone] = dd[c.zone] || new Set()).add(c.date); const m = CP.core.isMaille(c, st.params), big = (c.species === 'Loup' && c.size >= 45) || (c.species === 'Daurade' && c.size >= 30); v[c.zone] = (v[c.zone] || 0) + w * (m ? 1 : 0.3) * (big ? 1.5 : 1); });
   const mx = Math.max(0, ...Object.values(v)), stars = {}; Object.keys(v).forEach(z => { stars[z] = Math.max(1, Math.ceil(5 * v[z] / mx)); }); const days = {}; Object.keys(dd).forEach(z => { days[z] = dd[z].size; }); return { stars, basis, days };
 }

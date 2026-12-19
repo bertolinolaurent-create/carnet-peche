@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=41">
+<link rel="stylesheet" href="style.css?v=42">
 </head>
 <body>
 
@@ -35,7 +35,7 @@
     <div class="card"><h2>Marée et soleil, demain</h2><div id="tideChart" class="placeholder">Courbe (indice estimé)</div><ul class="kv" id="tideTimes"></ul></div>
     <div class="card"><div class="wm"><div id="waterBox" class="placeholder">—</div><div id="moonBox" class="placeholder">—</div></div></div>
     <div class="card"><h2>Pics d'activité (demain)</h2><div id="peaksBox" class="placeholder">—</div></div>
-    <div class="card"><h2>Jours jumeaux</h2><p class="muted">Les sorties passées qui ressemblent à demain</p><div id="similarBox" class="placeholder">—</div></div>
+    <div class="card"><h2><svg class="simico" viewBox="0 0 48 24" width="52" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g><circle cx="8" cy="8" r="2.6"/><path d="M8 2.5v1M2.5 8h1M4.1 4.1l.7.7M11.9 4.1l-.7.7"/><path d="M9 20a3.5 3.5 0 0 1-.3-7 4.8 4.8 0 0 1 9.2 1A3.5 3.5 0 0 1 17.5 20z"/></g><g transform="translate(24 0)"><path d="M4 8h9a2.5 2.5 0 1 0-2.3-3.4M3 12h15a2.5 2.5 0 1 1-2.3 3.4M5 16h5a2.5 2.5 0 1 1-2.3 3.4"/></g></svg> Jours semblables</h2><p class="muted">Les sorties passées avec les mêmes conditions que demain (vent, pression, marée, lune, saison)</p><div id="similarBox" class="placeholder">—</div></div>
     <div class="card"><h2>Raccourcis</h2>
       <div class="links">
         <a class="btn ghost" target="_blank" rel="noopener" href="https://marine.meteoconsult.fr/meteo-marine/bulletin-detaille/port-89/previsions-meteo-la-grande-motte-aujourdhui">Météo Consult Marine</a>
@@ -53,7 +53,7 @@
       <div class="card"><h2>Marée et soleil, aujourd'hui</h2><div id="tideChartT" class="placeholder">—</div><ul class="kv" id="tideTimesT"></ul></div>
       <div class="card"><div class="wm"><div id="waterBoxT" class="placeholder">—</div><div id="moonBoxT" class="placeholder">—</div></div></div>
       <div class="card"><h2>Pics d'activité (aujourd'hui)</h2><div id="peaksBoxT" class="placeholder">—</div></div>
-      <div class="card"><h2>Jours jumeaux d'aujourd'hui</h2><div id="similarBoxT" class="placeholder">—</div></div>
+      <div class="card"><h2><svg class="simico" viewBox="0 0 48 24" width="52" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g><circle cx="8" cy="8" r="2.6"/><path d="M8 2.5v1M2.5 8h1M4.1 4.1l.7.7M11.9 4.1l-.7.7"/><path d="M9 20a3.5 3.5 0 0 1-.3-7 4.8 4.8 0 0 1 9.2 1A3.5 3.5 0 0 1 17.5 20z"/></g><g transform="translate(24 0)"><path d="M4 8h9a2.5 2.5 0 1 0-2.3-3.4M3 12h15a2.5 2.5 0 1 1-2.3 3.4M5 16h5a2.5 2.5 0 1 1-2.3 3.4"/></g></svg> Jours semblables d'aujourd'hui</h2><div id="similarBoxT" class="placeholder">—</div></div>
     <div class="card"><h2>Raccourcis</h2>
       <div class="links">
         <a class="btn ghost" target="_blank" rel="noopener" href="https://marine.meteoconsult.fr/meteo-marine/bulletin-detaille/port-89/previsions-meteo-la-grande-motte-aujourdhui">Météo Consult Marine</a>
@@ -108,7 +108,7 @@
       <div class="scount" id="sessCount"></div>
     </div>
     <div class="card"><details><summary><b>Ajouter une sortie sans prise (passée)</b></summary>
-      <p class="muted">Les sorties à zéro poisson rendent « Jours jumeaux » plus honnête. Une session terminée sans prise est ajoutée automatiquement.</p>
+      <p class="muted">Les sorties à zéro poisson rendent « Jours semblables » plus honnête. Une session terminée sans prise est ajoutée automatiquement.</p>
       <div class="grid2"><label>Date<input id="blDate" class="field" type="date"></label><label>Heure<input id="blTime" class="field" type="time" value="08:00"></label></div>
       <div class="row"><button class="btn" id="btnAddBlank">Ajouter la sortie sans prise</button></div></details></div>
   </section>
@@ -208,7 +208,7 @@
           <label>Maille daurade (cm)<input id="setMailleDaurade" class="field" type="number" value="23"></label>
         </div>
         <p class="muted">Vérifiez les mailles auprès de la DDTM / Affaires maritimes.</p>
-        <label>Seuil de ressemblance des jours jumeaux (%)<input id="setSimMin" class="field" type="number" min="50" max="95" step="5" value="80"></label>
+        <label>Seuil de ressemblance des jours semblables (%)<input id="setSimMin" class="field" type="number" min="50" max="95" step="5" value="80"></label>
         <p class="muted">Seuls les jours passés au moins aussi ressemblants que ce seuil sont affichés dans le Briefing. 80 % est strict ; baissez à 70 % si vous voyez trop rarement des jours.</p>
         <div class="grid2"><label>Seuil « gros » loup (cm)<input id="setBigLoup" class="field" type="number" min="20" max="120" value="45"></label><label>Seuil « gros » daurade (cm)<input id="setBigDaurade" class="field" type="number" min="20" max="120" value="30"></label></div>
         <p class="muted">Sert aux statistiques de l'onglet Carnet › Tailles (part de gros poissons par mois).</p>
@@ -247,7 +247,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=5"></script>
-<script src="engine.js?v=36"></script>
-<script src="features.js?v=26"></script>
+<script src="engine.js?v=37"></script>
+<script src="features.js?v=27"></script>
 </body>
 </html>
