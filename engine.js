@@ -1005,6 +1005,9 @@ function sessFicheHtml(rec, print) {
   const tc = { touche: 0, suivi: 0, decroche: 0 }; tl.forEach(t => { if (tc[t.type] != null) tc[t.type]++; });
   const parts = tl.length ? Object.keys(tc).filter(k => tc[k]).map(k => tc[k] + ' ' + TOUCH_LBL[k].toLowerCase() + (tc[k] > 1 && k !== 'suivi' ? 's' : '')) : (rec.touches ? [rec.touches + ' touche' + (rec.touches > 1 ? 's' : '')] : []);
   h += '<p class="muted">' + (parts.length ? 'Aussi : ' + parts.join(', ') + '.' : 'Pas de touche notée.') + '</p>';
+  const tz = {}; tl.forEach(t => { if (t.zone) { const k = zn(t.zone); if (k) { (tz[k] = tz[k] || { touche: 0, suivi: 0, decroche: 0 })[t.type]++; } } });
+  const tzl = Object.keys(tz).map(k => esc(k) + ' : ' + Object.keys(tz[k]).filter(x => tz[k][x]).map(x => tz[k][x] + ' ' + TOUCH_LBL[x].toLowerCase() + (tz[k][x] > 1 && x !== 'suivi' ? 's' : '')).join(', '));
+  if (tzl.length) h += '<p class="muted">Activité sans prise par zone : ' + tzl.join(' · ') + '.</p>';
   // bilan
   const bz = topOf(cs.filter(c => c.zone), c => zn(c.zone)), strat = cs.filter(c => c.species === 'Loup' && c.strata), sc = { surface: 0, artist: 0, souple: 0 }; strat.forEach(c => { if (sc[c.strata] != null) sc[c.strata]++; });
   const pr = rec.pred, pv = predVerdict(key);
@@ -1053,7 +1056,8 @@ function initSessUI() {
   });
   document.addEventListener('change', async e => { if (e.target.id !== 'sfNote' || !SESSOPEN) return; SESSOPEN.note = e.target.value.trim(); await db.put('sessions', SESSOPEN); toast('Note enregistrée.'); });
   const pick = $('#touchPick'); $('#btnTouch').addEventListener('click', () => { if (!S.active) return toast("Démarrez d'abord une session."); pick.hidden = !pick.hidden; });
-  pick.addEventListener('click', async e => { const b = e.target.closest('[data-touch]'); if (!b || !S.active) return; const type = b.dataset.touch; S.active.touchLog = (S.active.touchLog || []).concat([{ ts: Date.now(), type }]); S.active.touches = (S.active.touches || 0) + 1; await db.cfgSet('activeSession', S.active); pick.hidden = true; toast(TOUCH_LBL[type] + ' notée (n° ' + S.active.touches + ')'); });
+  pick.addEventListener('click', async e => { const b = e.target.closest('[data-touch]'); if (!b || !S.active) return; const type = b.dataset.touch; const ent = { ts: Date.now(), type }; S.active.touchLog = (S.active.touchLog || []).concat([ent]); S.active.touches = (S.active.touches || 0) + 1; await db.cfgSet('activeSession', S.active); pick.hidden = true; toast(TOUCH_LBL[type] + ' notée (n° ' + S.active.touches + ')');
+    getPosition().then(async pos => { if (!pos || !S.active) return; ent.lat = pos.lat; ent.lon = pos.lon; const r = assignZone(pos, S.zones); if (r) { ent.zone = r.zone.id; ent.zoneConfirm = !!r.confirm; } await db.cfgSet('activeSession', S.active); }).catch(() => {}); });
 }
 function renderAll() { fillZones(); renderSession(); renderJournal(); renderTailles(); renderRecords(); renderBriefing(); renderSessList(); (root.CP && root.CP.onRender || []).forEach(f => { try { f(); } catch (e) { showErr('affichage : ' + e.message); } }); }
 
