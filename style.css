@@ -407,6 +407,14 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
   body.printing-sess > *:not(#printSess){display:none!important}
   body.printing-sess #printSess{display:block;background:#fff;color:#111;--bg:#fff;--surface:#fff;--text:#111;--muted:#555;--line:#bbb;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body.printing-sess{background:#fff}
+  body.printing-sess #printSess{max-width:700px;margin:0 auto;font-size:14px}
+  body.printing-sess .frise{max-width:470px;margin:0 auto}
+  body.printing-sess .sf-v{font-size:1.3rem}
+  body.printing-sess .sf-grid{gap:6px;margin:8px 0}
+  body.printing-sess .sf h4{margin:10px 0 4px}
+  body.printing-sess .sf-row{padding:4px 0}
+  body.printing-sess .sf-kv{break-inside:avoid}
+  body.printing-sess .sf h4{break-after:avoid}
   body.printing-sess .sf-tap{border-width:1px}
   body.printing-sess .sf-grid,body.printing-sess .sf-panel,body.printing-sess .sf-row{break-inside:avoid}
   body.printing-sess .sf-okt{color:#0f7a45!important}body.printing-sess .sf-not{color:#9a5a00!important}
@@ -414,7 +422,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
   body.printing-sess .frise .fr-t,body.printing-sess .frise .fr-cm{fill:#111}
   body.printing-sess .frise .fr-tp{fill:#0f7a45!important}
   body.printing-sess .frise .fr-t,body.printing-sess .frise .fr-cm{fill:#111!important}
-  @page{margin:12mm}
+  @page{margin:10mm}
 }
 
 .pv{display:inline-block;border-radius:999px;padding:4px 12px;font-size:.8rem;font-weight:600;white-space:nowrap}
@@ -425,3 +433,5 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
 @media print{body.printing-sess .pv-ok{color:#0f7a45!important}body.printing-sess .pv-ko{color:#b3201f!important}}
 
 .simico{vertical-align:-6px;margin-right:6px;color:var(--accent)}
+.gpsinfo{font-size:.85rem;margin:6px 0 0}.gpsinfo.ok{color:#0f7a45}.gpsinfo.ko{color:#9a5a00;font-weight:600}
+:root[data-theme="night"] .gpsinfo.ok{color:#5fe39a}:root[data-theme="night"] .gpsinfo.ko{color:#f5b04c}

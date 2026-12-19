@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="stylesheet" href="style.css?v=47">
 </head>
 <body>
 
@@ -78,6 +78,7 @@
       </div>
       <div class="waterrow"><label><span data-ico="therm" data-s="18"></span> Eau de l'étang (°C), lue sur le sondeur<input id="sessWater" class="field" type="number" step="0.1" min="0" max="35" inputmode="decimal" placeholder="14,5"></label><button class="btn ghost" id="btnWaterSave">Noter</button></div>
       <p class="muted" id="sessWaterInfo">Aucune mesure notée.</p>
+      <p class="muted gpsinfo" id="gpsInfo" hidden></p>
       <div class="row">
         <button class="btn" id="btnStartKayak"><span data-ico="play" data-s="16"></span> Démarrer kayak / annexe</button>
         <button class="btn" id="btnStartFoot"><span data-ico="play" data-s="16"></span> Démarrer à pied</button>
@@ -247,7 +248,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=5"></script>
-<script src="engine.js?v=39"></script>
+<script src="engine.js?v=41"></script>
 <script src="features.js?v=27"></script>
 </body>
 </html>

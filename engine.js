@@ -711,18 +711,43 @@ function renderSession() {
   $('#distKm').textContent = (a ? a.dist : 0).toFixed(2).replace('.', ','); $('#distSteps').textContent = a ? Math.round(a.dist * 1320) : 0;
   $('#sessStars').innerHTML = starsHtml(a ? sessionStars(sessionCatches(), S.params) : 0, 4, 18);
 }
+const GAP_MS = 120000, V_MAX = 9;   // coupure = plus de 2 min sans point ; vitesse plausible maxi en kayak/à pied : 9 km/h
+function gpsAcc(a) { return a.gps || (a.gps = { cov: 0, est: 0, lost: 0, estKm: 0 }); }
 function startWatch() {
   if (!navigator.geolocation || S.watch != null) return; let n = 0;
   S.watch = navigator.geolocation.watchPosition(p => {
-    if (!S.active || p.coords.accuracy > 30) return; const pt = { lat: p.coords.latitude, lon: p.coords.longitude };
-    if (S.last) { const d = haversine(S.last, pt); if (d < 4 || d > 200) return; S.active.dist += d / 1000; }
-    S.last = pt; if (++n % 5 === 0) db.cfgSet('activeSession', S.active);
+    if (!S.active || p.coords.accuracy > 30) return; const a = S.active, g = gpsAcc(a), t = Date.now(), pt = { lat: p.coords.latitude, lon: p.coords.longitude };
+    const seen = S.lastSeen || (a.lastSeen || null);
+    if (S.last) {
+      const d = haversine(S.last, pt), dt = seen ? t - seen : 0;
+      if (dt > GAP_MS && d >= 50) {                                   // coupure : estimé en ligne droite si la vitesse est plausible
+        if (d / 1000 / (dt / 3600000) <= V_MAX) { a.dist += d / 1000; g.estKm += d / 1000; g.est += dt; } else g.lost += dt;
+      } else {
+        if (d > 200) { S.lastSeen = t; return; }                      // saut aberrant du GPS
+        g.cov += dt;
+        if (d < 4) { S.lastSeen = t; if (++n % 5 === 0) saveActive(); return; }
+        a.dist += d / 1000;
+      }
+    }
+    S.last = pt; S.lastSeen = t; a.last = pt; a.lastSeen = t; if (++n % 5 === 0) saveActive();
   }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
-function stopWatch() { if (S.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(S.watch); S.watch = null; S.last = null; }
+function saveActive() { if (S.active) { if (S.last) S.active.last = S.last; if (S.lastSeen) S.active.lastSeen = S.lastSeen; db.cfgSet('activeSession', S.active); } }
+function restartWatch() { if (S.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(S.watch); S.watch = null; startWatch(); }
+function stopWatch() { if (S.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(S.watch); S.watch = null; S.last = null; S.lastSeen = null; }
+/* Écran gardé allumé pendant la session (Screen Wake Lock) */
+function showWake() { const e = $('#gpsInfo'); if (!e) return; if (!S.active) { e.hidden = true; return; } e.hidden = false; e.className = 'muted gpsinfo ' + (S.wakeOk ? 'ok' : 'ko'); e.textContent = S.wakeOk ? 'Écran gardé allumé · GPS actif' : ('wakeLock' in navigator ? "Écran non maintenu allumé : l'appli doit rester visible (ou désactivez l'économie d'énergie)." : "Ce navigateur ne peut pas garder l'écran allumé : le GPS s'arrêtera au verrouillage."); }
+async function wakeOn() {
+  if (!S.active) return; try { if (S.wl && !S.wl.released) { S.wakeOk = true; return showWake(); } if (!('wakeLock' in navigator)) { S.wakeOk = false; return showWake(); }
+    S.wl = await navigator.wakeLock.request('screen'); S.wakeOk = true; S.wl.addEventListener('release', () => { S.wakeOk = false; showWake(); }); } catch (e) { S.wakeOk = false; } showWake();
+}
+function wakeOff() { try { if (S.wl) S.wl.release(); } catch (e) {} S.wl = null; S.wakeOk = false; showWake(); }
+function gpsSummary(g, startTs, endTs) {   // couverture GPS de la session
+  const tot = Math.max(0, endTs - startTs); if (!g || !tot) return null; return { cov: g.cov, est: g.est, lost: g.lost, estKm: g.estKm, tot };
+}
 async function startSession(mode) {
-  S.active = { id: Date.now(), start: Date.now(), mode, dist: 0, touches: 0, touchLog: [], blank: false, pred: predFor(Date.now()) }; await db.cfgSet('activeSession', S.active);
-  { const k = dateKey(Date.now()); if (!S.preds) S.preds = {}; if (S.active.pred && !S.preds[k]) { S.preds[k] = S.active.pred; db.cfgSet('preds', S.preds); } } startWatch(); tickStart(); renderSession(); const pre = $('#sessSummary'); if (pre) pre.innerHTML = '';
+  S.active = { id: Date.now(), start: Date.now(), mode, dist: 0, touches: 0, touchLog: [], blank: false, pred: predFor(Date.now()), gps: { cov: 0, est: 0, lost: 0, estKm: 0 } }; S.last = null; S.lastSeen = Date.now(); S.active.lastSeen = S.lastSeen; await db.cfgSet('activeSession', S.active);
+  { const k = dateKey(Date.now()); if (!S.preds) S.preds = {}; if (S.active.pred && !S.preds[k]) { S.preds[k] = S.active.pred; db.cfgSet('preds', S.preds); } } startWatch(); wakeOn(); tickStart(); renderSession(); const pre = $('#sessSummary'); if (pre) pre.innerHTML = '';
   if (mode === 'kayak' && S.forecast) { const B = buildBriefing(dateKey(Date.now())); if (B.saf && B.saf.kayak.level === 'red') toast('Sécurité : ' + B.saf.kayak.text); }
 }
 function tickStart() { clearInterval(S.timer); S.timer = setInterval(renderSession, 1000); }
@@ -733,13 +758,13 @@ async function addBlank(ts, water) {
   S.blanks = (S.blanks || []).concat([b]); await db.cfgSet('blanks', S.blanks); return true;
 }
 async function endSession() {
-  const a = S.active; if (!a) return; a.end = Date.now(); stopWatch(); clearInterval(S.timer);
+  const a = S.active; if (!a) return; a.end = Date.now(); { const g = gpsAcc(a), ls = S.lastSeen || a.lastSeen || a.start; if (a.end - ls > GAP_MS) g.lost += a.end - ls; } stopWatch(); wakeOff(); clearInterval(S.timer);
   const cs = sessionCatches(), stars = sessionStars(cs, S.params), c = cpue(a, cs, S.params), rec = Object.assign({}, a, { stars, cpue: c, catches: cs.length });
   const wEnd = a.water != null ? a.water : curWater(Date.now());
   if (cs.length === 0) await addBlank(a.start, wEnd);
-  const saved = Object.assign({ id: a.id, water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, touches: a.touches, touchLog: a.touchLog || [], pred: a.pred || null, blank: a.blank, stars, cpue: c, catches: cs.length, note: '' }, sessSnapshot(a));
+  const saved = Object.assign({ id: a.id, water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, gps: gpsSummary(a.gps, a.start, a.end), touches: a.touches, touchLog: a.touchLog || [], pred: a.pred || null, blank: a.blank, stars, cpue: c, catches: cs.length, note: '' }, sessSnapshot(a));
   await db.put('sessions', saved); if (S.sessDays) S.sessDays.add(dateKey(a.start));
-  S.active = null; await db.cfgSet('activeSession', null);
+  S.active = null; await db.cfgSet('activeSession', null); showWake();
   let box = $('#sessSummary'); if (!box) { box = document.createElement('div'); box.id = 'sessSummary'; box.className = 'card'; $('#tab-session').insertBefore(box, $('#tab-session .card:nth-of-type(2)')); }
   const f = (v, u) => v == null ? '<span class="muted">non calculé</span>' : v.toFixed(2).replace('.', ',') + ' ' + u;
   box.innerHTML = '<h2>Bilan de session ' + starsHtml(stars, 4, 18) + '</h2><ul class="kv"><li>Durée : ' + c.minutes + ' min · ' + c.km.toFixed(2).replace('.', ',') + ' km</li><li>Prises maillées : <b>' + c.perSortie + '</b></li><li>Par heure : ' + f(c.perHour, '/ h') + (c.minutes < 15 ? ' <small class="muted">(durée &lt; 15 min)</small>' : '') + '</li><li>Par km : ' + f(c.perKm, '/ km') + '</li></ul>';
@@ -973,12 +998,13 @@ function sessSnapshot(a) {
 }
 function sessFicheHtml(rec, print) {
   const cs = sessCatches(rec), ev = sessEvents(rec, cs), end = rec.end || rec.start, dur = (end - rec.start) / 60000, p = S.params, zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
+  const gpsTxt = (() => { const g = rec.gps; if (!g || !g.tot) return ''; const f = ms => { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? h + ' h ' + String(m % 60).padStart(2, '0') : m + ' min'; }; const cov = g.cov + g.est, pc = Math.round(Math.min(100, cov * 100 / g.tot)); return 'GPS actif ' + f(g.cov) + ' sur ' + f(g.tot) + (g.est > 60000 ? ', dont ' + f(g.est) + " estimés en ligne droite (≈ " + fr1(g.estKm, 2) + ' km)' : '') + (g.lost > 120000 ? ', ' + f(g.lost) + ' sans aucune donnée' : '') + '.' + (pc < 80 || g.lost > 0.15 * g.tot ? ' <b class="sf-not">Couverture faible : la distance est probablement sous-estimée.</b>' : ''); })();
   const fish = cs.filter(c => c.species !== 'Seiche'), mail = fish.filter(c => isMaille(c, p)), pct = fish.length ? Math.round(mail.length * 100 / fish.length) : null, km = rec.dist || 0, hasKm = km >= 0.05;
   const big = cs.slice().sort((a, b) => (b.size || 0) - (a.size || 0))[0], key = dateKey(rec.start), cond = rec.cond || {}, m = cond.meteo, tl = rec.touchLog || [];
   const tile = (cls, lab, val, sub, extra) => '<div class="sf-tile ' + cls + '"><div class="sf-l">' + lab + '</div><div class="sf-v">' + val + '</div>' + (sub ? '<div class="sf-s">' + sub + '</div>' : '') + (extra || '') + '</div>';
   const tap = (go, cls, lab, val, sub, extra) => '<button type="button" class="sf-tile sf-tap ' + cls + '" data-sf="' + go + '" aria-expanded="' + (print ? 'true' : 'false') + '"><div class="sf-l">' + lab + ' <small>(toucher)</small></div><div class="sf-v">' + val + '</div>' + (sub ? '<div class="sf-s">' + sub + '</div>' : '') + (extra || '') + '</button>';
   const kv = (l, v) => '<tr><td>' + l + '</td><td>' + v + '</td></tr>';
-  let h = '<div class="sf" data-sid="' + rec.id + '"><div class="sf-head"><div><h3>Fiche de session</h3><p class="muted">' + longDate(key) + '</p></div><div class="muted sf-mode">' + (rec.mode === 'kayak' ? 'kayak / annexe' : 'à pied') + '</div></div>';
+  let h = '<div class="sf" data-sid="' + rec.id + '"><div class="sf-head"><div><h3>Fiche de session</h3><p class="muted">' + longDate(key) + (print ? ' · fiche générée le ' + fmtDateFr(dateKey(Date.now())) : '') + '</p></div><div class="muted sf-mode">' + (rec.mode === 'kayak' ? 'kayak / annexe' : 'à pied') + '</div></div>';
   h += '<div class="sf-grid">' + tap('chart', 'sf-dur', 'Durée', fmtDur(dur), fmtTime(rec.start) + ' → ' + fmtTime(end))
     + tap('dist', 'sf-dist', 'Distance', hasKm ? fr1(km, 2) + ' km' : 'non mesurée', rec.mode === 'pied' && hasKm ? Math.round(km * 1320) + ' pas' : '', hasKm && fish.length ? '<div class="sf-s sf-b">' + fr1(mail.length / km, 2) + ' maillé / km</div>' : '')
     + tile('', 'Prises', String(cs.length), dur >= 15 && cs.length ? fr1(cs.length / (dur / 60)) + ' prise / heure' : '')
@@ -989,7 +1015,7 @@ function sessFicheHtml(rec, print) {
   h += '<div class="sf-panel" id="sfChart"' + (print ? '' : ' hidden') + '><h4>Rythme de la session</h4>' + friseSvg(rec, cs, ev)
     + (ev.length ? '<table class="sf-kv">' + kv("Pic d'activité", z.pic ? fmtTime(z.pic.a) + ' à ' + fmtTime(z.pic.b) + ' · ' + z.pic.cat + ' prise' + (z.pic.cat > 1 ? 's' : '') + (z.pic.tou ? ', ' + z.pic.tou + ' touche' + (z.pic.tou > 1 ? 's' : '') : '') : 'aucun (moins de 3 événements rapprochés)')
       + kv("Peu d'activité", z.calm.length ? z.calm.map(c => fmtTime(c.a) + ' à ' + fmtTime(c.b)).join(' · ') : 'aucun trou de 30 min ou plus') + '</table><p class="muted sf-note">Pic : au moins 3 événements espacés de moins de 30 min. Calme : 30 min ou plus sans prise ni touche (pause, déplacement ou absence de poisson, l\'appli ne peut pas distinguer).</p>' : '') + '</div>';
-  h += '<div class="sf-panel" id="sfDist"' + (print ? '' : ' hidden') + '><h4>Distance et maillés</h4>' + (hasKm ? '<table class="sf-kv">' + kv('Poissons maillés par km', '<b>' + fr1(mail.length / km, 2) + '</b> (' + mail.length + ' sur ' + fr1(km, 2) + ' km)') + kv('Toutes les prises par km', fr1(cs.length / km, 2) + ' (' + cs.length + ' prise' + (cs.length > 1 ? 's' : '') + ')') + kv('Un maillé tous les', mail.length ? fr1(km / mail.length, 1) + ' km' : 'aucun maillé') + kv('Moyenne de vos sessions', '<span class="muted">dès 5 sessions notées</span>') + '</table><p class="muted sf-note">Le kilométrage vient du GPS de la session.</p>' : '<p class="muted">Distance non mesurée (GPS inactif ou session trop courte).</p>') + '</div>';
+  h += '<div class="sf-panel" id="sfDist"' + (print ? '' : ' hidden') + '><h4>Distance et maillés</h4>' + (hasKm ? '<table class="sf-kv">' + kv('Poissons maillés par km', '<b>' + fr1(mail.length / km, 2) + '</b> (' + mail.length + ' sur ' + fr1(km, 2) + ' km)') + kv('Toutes les prises par km', fr1(cs.length / km, 2) + ' (' + cs.length + ' prise' + (cs.length > 1 ? 's' : '') + ')') + kv('Un maillé tous les', mail.length ? fr1(km / mail.length, 1) + ' km' : 'aucun maillé') + kv('Moyenne de vos sessions', '<span class="muted">dès 5 sessions notées</span>') + '</table><p class="muted sf-note">Le kilométrage vient du GPS de la session.' + (gpsTxt ? ' ' + gpsTxt : '') + '</p>' : '<p class="muted">Distance non mesurée (GPS inactif ou session trop courte).</p>') + '</div>';
   // conditions
   const cr = (() => { const ex = (rec.tideEx || []).find(e => e.t > rec.start); return ex ? (ex.type === 'high' ? 'rentrant' : 'sortant') + ' au départ' : null; })();
   const tideLine = (rec.tideEx || []).filter(e => e.t >= rec.start - 3 * 3600000 && e.t <= end + 6 * 3600000).slice(0, 3).map(e => (e.type === 'high' ? 'haute ' : 'basse ') + fmtTime(e.t)).join(' · ');
@@ -1018,7 +1044,6 @@ function sessFicheHtml(rec, print) {
   // notes
   h += '<h4>Notes</h4>' + (print ? '<p>' + (rec.note ? esc(rec.note) : '<span class="muted">—</span>') + '</p>' : '<textarea class="field sf-note-in" id="sfNote" rows="3" maxlength="600" placeholder="Une remarque sur cette sortie…">' + esc(rec.note || '') + '</textarea>');
   if (!print) h += '<div class="row sf-btns"><button type="button" class="btn" data-sf="pdf">Exporter en PDF</button><button type="button" class="btn ghost" data-sf="back">Retour à la liste</button></div>';
-  else h += '<p class="muted sf-foot">Carnet de pêche · fiche générée le ' + fmtDateFr(dateKey(Date.now())) + '</p>';
   return h + '</div>';
 }
 let SESSOPEN = null;
@@ -1167,7 +1192,7 @@ async function init() {
   await loadState(); S.fiche = await db.cfgGet('fiche', null);
   $('#setMailleLoup').value = S.params.maille.loup; $('#setMailleDaurade').value = S.params.maille.daurade; $('#setSimMin').value = S.params.simMin || 70; $('#setBigLoup').value = (S.params.big || {}).loup || 45; $('#setBigDaurade').value = (S.params.big || {}).daurade || 30;
   bind(); buildSettings(); buildImportCard(); renderAll();
-  if (S.active) { startWatch(); tickStart(); }
+  if (S.active) { S.last = S.active.last || null; S.lastSeen = S.active.lastSeen || null; startWatch(); wakeOn(); tickStart(); }
   hydrateIcons(); refreshLureLists(); document.addEventListener('cp:catches', refreshLureLists); refreshForecast().then(renderBriefing); toast('Carnet prêt');
   root.CP = root.CP || {}; Object.assign(root.CP, { ico, starsHtml, hydrateIcons, refreshLureLists, addBlank, curWater, db, core: Core, state: S, addCatch, renderAll, importPrises, enrich, enrichSay, enrichPending, getPosition, targetDay, buildBriefing, ready: true,
     reload: async () => { await loadState(); renderAll(); },
@@ -1184,7 +1209,7 @@ async function init() {
   };
   root.CP.autoFiche = autoFiche;
   autoFiche(new URLSearchParams(location.search).get('briefing') === 'demain');
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoFiche(false); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { autoFiche(false); if (S.active) { restartWatch(); wakeOn(); } } else if (S.active) saveActive(); });
 }
 (document.readyState === 'loading') ? document.addEventListener('DOMContentLoaded', init) : init();
 })(typeof window !== 'undefined' ? window : globalThis);
