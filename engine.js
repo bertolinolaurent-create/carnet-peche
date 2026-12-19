@@ -642,7 +642,7 @@ function renderDay(key, sfx, lbl, today) {
   const k = B.tt.keys, f = t => t ? fmtTime(t) : '—';
   q('tideTimes').innerHTML = '';
   const mn = B.moon; q('moonBox').className = ''; q('moonBox').innerHTML = moonHtml(mn);
-  q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.filter(p => !/^Étale/.test(p.label)).map(p => '<li>' + (p.major ? '<span class="pkstar">' + SVG(IC.star, 14) + '</span> ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">L\'étoile marque l\'aube ou le crépuscule combiné à un changement de courant.</p>';
+  q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.filter(p => !/^Étale/.test(p.label)).map(p => '<li>' + (p.major ? '<span class="pkstar">' + SVG(IC.star, 14) + '</span> ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">L\'étoile marque l\'aube ou le crépuscule combiné à un changement de courant. Règle générale de pêche, pas calculée sur vos prises.</p>';
   const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B, lbl);
   if (q('waterBox')) { q('waterBox').className = ''; q('waterBox').innerHTML = waterHtml(key); }
   renderGrid(key, sfx, B, window.CP && CP.zoneScores ? CP.zoneScores(key) : null);

@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="style.css?v=42">
+<link rel="stylesheet" href="style.css?v=43">
 </head>
 <body>
 
@@ -34,7 +34,7 @@
     </div>
     <div class="card"><h2>Marée et soleil, demain</h2><div id="tideChart" class="placeholder">Courbe (indice estimé)</div><ul class="kv" id="tideTimes"></ul></div>
     <div class="card"><div class="wm"><div id="waterBox" class="placeholder">—</div><div id="moonBox" class="placeholder">—</div></div></div>
-    <div class="card"><h2>Pics d'activité (demain)</h2><div id="peaksBox" class="placeholder">—</div></div>
+    <div class="card"><h2><svg class="simico" viewBox="0 0 48 24" width="52" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 5v5M9.5 7.5L12 5l2.5 2.5"/><g transform="translate(24 0)"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 10V5M9.5 7.5L12 10l2.5-2.5"/></g></svg> Aube et crépuscule (demain)</h2><div id="peaksBox" class="placeholder">—</div></div>
     <div class="card"><h2><svg class="simico" viewBox="0 0 48 24" width="52" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g><circle cx="8" cy="8" r="2.6"/><path d="M8 2.5v1M2.5 8h1M4.1 4.1l.7.7M11.9 4.1l-.7.7"/><path d="M9 20a3.5 3.5 0 0 1-.3-7 4.8 4.8 0 0 1 9.2 1A3.5 3.5 0 0 1 17.5 20z"/></g><g transform="translate(24 0)"><path d="M4 8h9a2.5 2.5 0 1 0-2.3-3.4M3 12h15a2.5 2.5 0 1 1-2.3 3.4M5 16h5a2.5 2.5 0 1 1-2.3 3.4"/></g></svg> Jours semblables</h2><p class="muted">Les sorties passées avec les mêmes conditions que demain (vent, pression, marée, lune, saison)</p><div id="similarBox" class="placeholder">—</div></div>
     <div class="card"><h2>Raccourcis</h2>
       <div class="links">
@@ -52,7 +52,7 @@
       <div class="card"><h2>Récap du jour</h2><div id="todayBody" class="placeholder">—</div><div class="row"><button class="btn" id="btnRefreshToday">Actualiser</button></div></div>
       <div class="card"><h2>Marée et soleil, aujourd'hui</h2><div id="tideChartT" class="placeholder">—</div><ul class="kv" id="tideTimesT"></ul></div>
       <div class="card"><div class="wm"><div id="waterBoxT" class="placeholder">—</div><div id="moonBoxT" class="placeholder">—</div></div></div>
-      <div class="card"><h2>Pics d'activité (aujourd'hui)</h2><div id="peaksBoxT" class="placeholder">—</div></div>
+      <div class="card"><h2><svg class="simico" viewBox="0 0 48 24" width="52" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 5v5M9.5 7.5L12 5l2.5 2.5"/><g transform="translate(24 0)"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 10V5M9.5 7.5L12 10l2.5-2.5"/></g></svg> Aube et crépuscule (aujourd'hui)</h2><div id="peaksBoxT" class="placeholder">—</div></div>
       <div class="card"><h2><svg class="simico" viewBox="0 0 48 24" width="52" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g><circle cx="8" cy="8" r="2.6"/><path d="M8 2.5v1M2.5 8h1M4.1 4.1l.7.7M11.9 4.1l-.7.7"/><path d="M9 20a3.5 3.5 0 0 1-.3-7 4.8 4.8 0 0 1 9.2 1A3.5 3.5 0 0 1 17.5 20z"/></g><g transform="translate(24 0)"><path d="M4 8h9a2.5 2.5 0 1 0-2.3-3.4M3 12h15a2.5 2.5 0 1 1-2.3 3.4M5 16h5a2.5 2.5 0 1 1-2.3 3.4"/></g></svg> Jours semblables d'aujourd'hui</h2><div id="similarBoxT" class="placeholder">—</div></div>
     <div class="card"><h2>Raccourcis</h2>
       <div class="links">
@@ -247,7 +247,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="ui.js?v=5"></script>
-<script src="engine.js?v=37"></script>
+<script src="engine.js?v=38"></script>
 <script src="features.js?v=27"></script>
 </body>
 </html>
