@@ -54,7 +54,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <li><a href="#briefing">Briefing : préparer la sortie</a></li>
 <li><a href="#session">Session : pêcher et noter</a></li>
 <li><a href="#carte">Carte et zones</a></li>
-<li><a href="#carnet">Carnet : cumul par an, cumul par mois, tailles</a></li>
+<li><a href="#carnet">Carnet : cumul, tailles et sessions</a></li>
 <li><a href="#outils">Outils : appâts, album, import, réglages</a></li>
 <li><a href="#calculs">Comprendre les calculs</a></li>
 <li><a href="#securite">Sécurité</a></li>
@@ -148,7 +148,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <h3>Bredouille, touche et sorties sans prise</h3>
 <ul>
 <li><b>Bredouille</b> : marque la session comme sans poisson.</li>
-<li><b>Touche / suivi</b> : compte une touche sans prise.</li>
+<li><b>Touche / suivi</b> : le bouton ouvre trois choix, <b>Touche</b>, <b>Suivi</b> et <b>Décroché</b>. Chaque choix est noté avec son heure et apparaît en croix rouge sur la frise de la fiche de session.</li>
 <li>Une session terminée sans prise est <b>enregistrée comme sortie sans prise</b> avec la météo et la température d'eau. Elle compte ensuite dans les jours jumeaux.</li>
 <li><b>Ajouter une sortie sans prise (passée)</b>, tout en bas de l'onglet : date et heure d'une ancienne sortie sans prise.</li>
 </ul>
@@ -227,6 +227,15 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 </ul></li>
 </ul>
 <p class="muted">Le 1er mars de chaque année, les chiffres de la carte repartent à zéro pour la nouvelle saison ; les années passées restent consultables dans « Cumul par mois » et « Cumul par an ».</p>
+<h3>Sessions : une fiche par sortie</h3>
+<p>À « Fin de session », l'appli calcule la durée, enregistre la session et ouvre sa fiche. Vous la retrouvez ensuite dans <b>Carnet › Sessions</b>, jour par jour (la plus récente en premier).</p>
+<ul>
+<li><b>Voir</b> ouvre la fiche : durée, distance, prises, plus gros poisson, pourcentage de poissons maillés, conditions (météo, marée estimée, courant, eau, lune), liste des prises avec zone, technique et leurre, touches, bilan, prévision de l'appli ce jour-là et une zone de notes.</li>
+<li><b>Durée</b> (toucher la case) : la frise de la session. Un rond par poisson, vert s'il est maillé, orange s'il est sous la maille ; une croix rouge par touche, suivi ou décroché ; la marée en dessous ; une courbe en fond montre le rythme. Le <b>pic d'activité</b> est une série d'au moins 3 événements espacés de moins de 30 minutes ; une zone <b>calme</b> est un trou de 30 minutes ou plus sans rien. Un calme peut aussi venir d'une pause ou d'un déplacement : l'appli ne sait pas faire la différence.</li>
+<li><b>Distance</b> (toucher la case) : poissons maillés par km, toutes les prises par km, distance moyenne entre deux maillés. La comparaison avec vos autres sessions n'apparaît qu'après 5 sessions notées.</li>
+<li><b>PDF</b> : bouton dans la liste (à côté de « Voir ») et dans la fiche. La fenêtre d'impression du téléphone s'ouvre : choisissez « Enregistrer au format PDF ». Le PDF contient la frise et les détails ouverts.</li>
+</ul>
+<p class="muted">Les fiches sont enregistrées dans l'appli et dans la sauvegarde ZIP. Les anciennes sorties sans heure de début et de fin n'ont pas de fiche.</p>
 </section>
 
 <section id="outils"><h2>7. Outils</h2>
@@ -332,7 +341,7 @@ kbd,.btn{display:inline-block;border:1px solid var(--ln);border-radius:6px;paddi
 <section id="versions"><h2>12. Historique des versions</h2>
 <table>
 <tr><th>Date</th><th>Nouveautés</th></tr>
-<tr><td>Décembre 2026 (v1.8)</td><td>Case « Poisson visé » : silhouette du loup ou de la daurade, même longueur pour les deux, sans espèce secondaire. Marée simplifiée : bandeau courant rentrant ou sortant, points bas et hauts, lever et coucher du soleil ; courbe et case de la grille supprimées. Un seul jeu d'icônes au trait à la place des émojis ; étoiles remplacées par des étoiles dessinées. Thème clair au contraste conforme (4,5:1), zones tactiles de 44 px, textes d'au moins 12 px. Briefing raccourci : case marée avec les quatre extrêmes du jour, liste de marée supprimée. Carte : réglages repliables. Loup : modèle, couleur et profondeur du leurre. Étoiles de zones avec le nombre de journées. Houle intégrée à la sécurité de l'Espiguette. Jours jumeaux : seuil 70 %, fiabilité mesurée, pastille de saison. Dictée vocale : modèles, couleurs (liste personnalisable avec mots-clés) et profondeur du leurre.</td></tr>
+<tr><td>Décembre 2026 (v1.8)</td><td>Fiche de session (Carnet › Sessions) avec durée, frise d'activité, poissons maillés, maillés par km, choix Touche / Suivi / Décroché et export PDF. Du 15 novembre au 31 décembre, plus de daurade dans les propositions de tactique (poisson visé et carte « Jours jumeaux » : loup seulement) ; les probabilités et statistiques ne changent pas. Case « Poisson visé » : silhouette du loup ou de la daurade, même longueur pour les deux, sans espèce secondaire. Marée simplifiée : bandeau courant rentrant ou sortant, points bas et hauts, lever et coucher du soleil ; courbe et case de la grille supprimées. Un seul jeu d'icônes au trait à la place des émojis ; étoiles remplacées par des étoiles dessinées. Thème clair au contraste conforme (4,5:1), zones tactiles de 44 px, textes d'au moins 12 px. Briefing raccourci : case marée avec les quatre extrêmes du jour, liste de marée supprimée. Carte : réglages repliables. Loup : modèle, couleur et profondeur du leurre. Étoiles de zones avec le nombre de journées. Houle intégrée à la sécurité de l'Espiguette. Jours jumeaux : seuil 70 %, fiabilité mesurée, pastille de saison. Dictée vocale : modèles, couleurs (liste personnalisable avec mots-clés) et profondeur du leurre.</td></tr>
 <tr><td>Décembre 2026 (v1.7)</td><td>Carte : choix de l'espèce (Loup | Daurade | Les deux) et de la période (7 jours | 30 jours | Saison | Tout | menu Année). Points précis avec lettre L/D sur 7 jours, carte de chaleur sur les autres périodes (curseur d'étalement, case « Points »), retrait d'un point mal placé. Chiffres par zone avec loups et daurades, qui suivent vos choix, et années précédentes. La position GPS est relevée à chaque prise (loup et daurade), même quand vous donnez la zone.</td></tr>
 <tr><td>Décembre 2026 (v1.6)</td><td>Carnet : nouvel onglet « Tailles » (moyenne par an sur les maillés, % maillés / non maillés, quand les gros par mois, classes de taille, tendance sur 10 prises). L'Album passe dans Outils à la place de « Saison », retiré.</td></tr>
 <tr><td>Décembre 2026 (v1.5)</td><td>Jours jumeaux : seuil de ressemblance (70 % par défaut, réglable), plan affiché à partir de 3 jours, ligne grise si aucun jour comparable, résultat « 2 loups pris » / poisson barré « Pas de loup ».</td></tr>

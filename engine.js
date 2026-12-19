@@ -470,11 +470,11 @@ function simHtml(B, lbl) {
   const pool0 = B.pool || [], minP = (S.params.simMin || 70) / 100, pool = pool0.filter(s => s.score >= minP);
   if (!pool0.length) return '<span class="muted">Pas encore de prises archivées avec météo. Lancez l\'enrichissement dans Outils › Import Excel.</span>';
   if (!pool.length) return '<p class="muted nodays">Aucun jour passé comparable à ' + lbl + ' (ressemblance ≥ ' + Math.round(minP * 100) + ' %).</p>';
-  const key = B.key, tp = S.params.tide, sp = SIMSP || fishPriority(key, B).first, clr = SPCLR[sp], zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
+  const key = B.key, tp = S.params.tide, sp = daurOff(key) ? 'Loup' : (SIMSP || fishPriority(key, B).first), clr = SPCLR[sp], zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
   const mine = pool.map(s => Object.assign({}, s, { cs: s.catches.filter(c => c.species === sp) })), top = mine, used = mine, nd = mine.length;
   const hit = top.filter(s => s.cs.length).length, pass = sp === 'Loup' ? 'du loup' : 'de la daurade', close = pool.length;
   const conf = close >= 6 ? ['bonne', 'ok'] : close >= 3 ? ['moyenne', 'pr'] : ['faible', 'df'];
-  const seg = ['Loup', 'Daurade'].map(x => '<button type="button" class="' + (x === sp ? 'on' : '') + '" data-simsp="' + x + '" aria-pressed="' + (x === sp) + '">' + ico('fish', 18) + ' ' + x + '</button>').join('');
+  const seg = (daurOff(key) ? ['Loup'] : ['Loup', 'Daurade']).map(x => '<button type="button" class="' + (x === sp ? 'on' : '') + '" data-simsp="' + x + '" aria-pressed="' + (x === sp) + '">' + ico('fish', 18) + ' ' + x + '</button>').join('');
   const sum = hit ? '<b>' + hit + '</b> jour' + (hit > 1 ? 's' : '') + ' proche' + (hit > 1 ? 's' : '') + ' sur <b>' + top.length + '</b> ' + (hit > 1 ? 'ont' : 'a') + ' donné ' + pass + '.' : 'Aucun des <b>' + top.length + '</b> jours proches n\'a donné ' + pass.replace('du ', 'de ').replace('de la ', 'de ') + '.';
   // ---- plan
   const cs = used.reduce((a, s) => a.concat(s.cs), []), rows = [];
@@ -582,12 +582,15 @@ function refreshLureLists() { const cnt = k => { const m = {}; S.catches.forEach
 function hydrateIcons(root) { (root || document).querySelectorAll('[data-ico]').forEach(e => { if (!e.querySelector('svg')) e.insertAdjacentHTML('afterbegin', ico(e.dataset.ico, +e.dataset.s || 18)); }); }
 
 const RAIN_STRONG = new Set([65, 67, 82, 75, 86]), RAIN_ANY = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82]);
+// Pas de daurade dans les propositions de tactique du 15 novembre au 31 décembre (choix de l'utilisateur : il ne la pêche plus à cette période).
+const daurOff = key => { const p = String(key).split('-'), m = +p[1], d = +p[2]; return m === 12 || (m === 11 && d >= 15); };
 function fishPriority(key, B) {
   const m = +key.split('-')[1], pool = [], good = (B.sim || []).filter(x => x.score >= 0.4 && !x.blank);
   if (good.length >= 3) good.forEach(x => x.catches.forEach(c => pool.push([c, x.score]))); else { const tdoy = doyOf(key); S.catches.forEach(c => { const d = Math.abs(doyOf(c.date) - tdoy); if (Math.min(d, 365 - d) <= 45) pool.push([c, 1]); }); }
   const v = { Loup: 0, Daurade: 0 }; pool.forEach(([c, w]) => { if (v[c.species] != null) v[c.species] += w * (isMaille(c, S.params) ? 1 : 0.3); });
   const tot = v.Loup + v.Daurade; let share; if (tot < 1) share = (m >= 4 && m <= 9) ? 0.3 : 0.8; else share = v.Loup / tot;   // part du loup
   const first = share >= 0.5 ? 'Loup' : 'Daurade', sh = first === 'Loup' ? share : 1 - share;
+  if (daurOff(key)) return { first: 'Loup', second: null, n: pool.length, data: tot >= 1 };
   return { first, second: sh <= 0.8 ? (first === 'Loup' ? 'Daurade' : 'Loup') : null, n: pool.length, data: tot >= 1 };
 }
 // Silhouettes (loup : PhyloPic, Andrew Hoadley, CC0 ; daurade : image fournie par l'utilisateur). Même longueur d'affichage pour les deux (viewBox de 1536 de large).
@@ -717,7 +720,7 @@ function startWatch() {
 }
 function stopWatch() { if (S.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(S.watch); S.watch = null; S.last = null; }
 async function startSession(mode) {
-  S.active = { id: Date.now(), start: Date.now(), mode, dist: 0, touches: 0, blank: false }; await db.cfgSet('activeSession', S.active);
+  S.active = { id: Date.now(), start: Date.now(), mode, dist: 0, touches: 0, touchLog: [], blank: false, pred: predFor(Date.now()) }; await db.cfgSet('activeSession', S.active);
   startWatch(); tickStart(); renderSession(); const pre = $('#sessSummary'); if (pre) pre.innerHTML = '';
   if (mode === 'kayak' && S.forecast) { const B = buildBriefing(dateKey(Date.now())); if (B.saf && B.saf.kayak.level === 'red') toast('Sécurité : ' + B.saf.kayak.text); }
 }
@@ -733,12 +736,13 @@ async function endSession() {
   const cs = sessionCatches(), stars = sessionStars(cs, S.params), c = cpue(a, cs, S.params), rec = Object.assign({}, a, { stars, cpue: c, catches: cs.length });
   const wEnd = a.water != null ? a.water : curWater(Date.now());
   if (cs.length === 0) await addBlank(a.start, wEnd);
-  await db.put('sessions', { water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, touches: a.touches, blank: a.blank, stars, cpue: c, catches: cs.length });
+  const saved = Object.assign({ id: a.id, water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, touches: a.touches, touchLog: a.touchLog || [], pred: a.pred || null, blank: a.blank, stars, cpue: c, catches: cs.length, note: '' }, sessSnapshot(a));
+  await db.put('sessions', saved);
   S.active = null; await db.cfgSet('activeSession', null);
   let box = $('#sessSummary'); if (!box) { box = document.createElement('div'); box.id = 'sessSummary'; box.className = 'card'; $('#tab-session').insertBefore(box, $('#tab-session .card:nth-of-type(2)')); }
   const f = (v, u) => v == null ? '<span class="muted">non calculé</span>' : v.toFixed(2).replace('.', ',') + ' ' + u;
   box.innerHTML = '<h2>Bilan de session ' + starsHtml(stars, 4, 18) + '</h2><ul class="kv"><li>Durée : ' + c.minutes + ' min · ' + c.km.toFixed(2).replace('.', ',') + ' km</li><li>Prises maillées : <b>' + c.perSortie + '</b></li><li>Par heure : ' + f(c.perHour, '/ h') + (c.minutes < 15 ? ' <small class="muted">(durée &lt; 15 min)</small>' : '') + '</li><li>Par km : ' + f(c.perKm, '/ km') + '</li></ul>';
-  renderSession(); toast('Session terminée : ' + starString(stars));
+  renderSession(); toast('Session terminée : ' + starString(stars)); showSessFiche(saved.id);
 }
 
 /* ---- Prises ---- */
@@ -895,7 +899,147 @@ function renderTailles() {
   $('#tlLeg').innerHTML = cl.names.map((n, i) => '<span><i class="tlsw" style="background:' + clr + ';opacity:' + cl.op[i] + '"></i> ' + n + ' cm</span>').join('');
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-tlsp]'); if (b) { TL.sp = b.dataset.tlsp; renderTailles(); } });
-function renderAll() { fillZones(); renderSession(); renderJournal(); renderTailles(); renderRecords(); renderBriefing(); (root.CP && root.CP.onRender || []).forEach(f => { try { f(); } catch (e) { showErr('affichage : ' + e.message); } }); }
+/* ============ 14. FICHES DE SESSION ============ */
+const TOUCH_LBL = { touche: 'Touche', suivi: 'Suivi', decroche: 'Décroché' };
+const fmtDur = m => { m = Math.max(0, Math.round(m)); const h = Math.floor(m / 60); return h ? h + ' h ' + pad(m % 60) : m + ' min'; };
+const fr1 = (v, d) => v.toFixed(d == null ? 1 : d).replace('.', ',');
+function sessCatches(rec) { const end = rec.end || rec.start; return S.catches.filter(c => c.sessionId === rec.id || (c.ts != null && c.ts >= rec.start && c.ts <= end)).sort((a, b) => a.ts - b.ts); }
+function sessEvents(rec, cs) {
+  return cs.map(c => ({ ts: c.ts, k: 'c', c })).concat((rec.touchLog || []).map(t => ({ ts: t.ts, k: 't', type: t.type }))).sort((a, b) => a.ts - b.ts);
+}
+// Pic = série d'au moins 3 événements espacés de moins de 30 min (la plus chargée) ; calme = trou de 30 min ou plus sans événement.
+function activityZones(ev, start, end) {
+  const GAP = 30 * 60000, W = e => e.k === 'c' ? 1 : 0.5; let best = null, cur = [];
+  const flush = () => { if (cur.length >= 3) { const w = cur.reduce((s, e) => s + W(e), 0); if (!best || w > best.w) best = { a: cur[0].ts, b: cur[cur.length - 1].ts, w, n: cur.length, cat: cur.filter(e => e.k === 'c').length, tou: cur.filter(e => e.k === 't').length }; } cur = []; };
+  ev.forEach(e => { if (cur.length && e.ts - cur[cur.length - 1].ts > GAP) flush(); cur.push(e); }); flush();
+  const calm = [], pts = [start].concat(ev.map(e => Math.min(Math.max(e.ts, start), end)), [end]);
+  for (let i = 1; i < pts.length; i++) if (pts[i] - pts[i - 1] >= GAP) calm.push({ a: pts[i - 1], b: pts[i] });
+  return { pic: best, calm };
+}
+function actCurve(ev, start, end) {
+  const s = 9 * 60000, step = Math.max(120000, Math.round((end - start) / 300)), pts = []; let mx = 0;
+  for (let t = start; t <= end + 1; t += step) { let v = 0; ev.forEach(e => { v += (e.k === 'c' ? 1 : 0.5) * Math.exp(-Math.pow(t - e.ts, 2) / (2 * s * s)); }); pts.push([t, v]); if (v > mx) mx = v; }
+  return { pts, mx };
+}
+function tideSegs(rec) {
+  const ex = (rec.tideEx || []).slice().sort((a, b) => a.t - b.t); if (!ex.length) return [];
+  const cuts = [rec.start].concat(ex.filter(e => e.t > rec.start + 60000 && e.t < rec.end - 60000).map(e => e.t), [rec.end]), out = [];
+  for (let i = 0; i < cuts.length - 1; i++) { const nx = ex.find(e => e.t > cuts[i] + 1000); out.push({ a: cuts[i], b: cuts[i + 1], up: nx ? nx.type === 'high' : true }); }
+  return out;
+}
+function friseSvg(rec, cs, ev) {
+  const end = rec.end || rec.start, dur = Math.max(1, end - rec.start), X0 = 20, X1 = 320, X = t => X0 + (Math.min(Math.max(t, rec.start), end) - rec.start) / dur * (X1 - X0);
+  if (!ev.length) return '<p class="muted">Aucune prise ni touche enregistrée pendant cette session : pas de frise.</p>';
+  const z = activityZones(ev, rec.start, end), cv = actCurve(ev, rec.start, end), f1 = n => (+n).toFixed(1); let g = '';
+  z.calm.forEach(c => { const w = X(c.b) - X(c.a); g += '<rect class="fr-calm" x="' + f1(X(c.a)) + '" y="22" width="' + f1(w) + '" height="78"/>'; if (w >= 44) g += '<text class="fr-t" x="' + f1(X(c.a) + w / 2) + '" y="36" text-anchor="middle">' + (w >= 76 ? "peu d'activité" : 'calme') + '</text>'; });
+  if (z.pic) { const w = X(z.pic.b) - X(z.pic.a); g += '<rect class="fr-pic" x="' + f1(X(z.pic.a)) + '" y="22" width="' + f1(w) + '" height="78"/>'; if (w >= 40) g += '<text class="fr-t fr-tp" x="' + f1(X(z.pic.a) + w / 2) + '" y="36" text-anchor="middle">' + (w >= 76 ? "pic d'activité" : 'pic') + '</text>'; }
+  const sun = rec.sun || {}; [['lever', sun.sunrise], ['coucher', sun.sunset]].forEach(([l, t]) => { if (t && t > rec.start && t < end) g += '<line class="fr-sun" x1="' + f1(X(t)) + '" y1="22" x2="' + f1(X(t)) + '" y2="100"/><text class="fr-t" x="' + f1(X(t)) + '" y="14" text-anchor="middle">' + l + ' ' + fmtTime(t) + '</text>'; });
+  g += '<polyline class="fr-curve" points="' + cv.pts.map(p => f1(X(p[0])) + ',' + f1(100 - (cv.mx ? p[1] / cv.mx * 52 : 0))).join(' ') + '"/><line class="fr-axis" x1="20" y1="100" x2="320" y2="100"/>';
+  ev.forEach(e => { const x = X(e.ts);
+    if (e.k === 'c') { const c = e.c, r = Math.max(5, Math.min(15, (c.size || 30) * 0.22 - 1)), cl = c.species === 'Seiche' ? 'fr-sei' : isMaille(c, S.params) ? 'fr-ok' : 'fr-no'; g += '<circle class="' + cl + '" cx="' + f1(x) + '" cy="78" r="' + f1(r) + '"/><text class="fr-cm" x="' + f1(x) + '" y="' + f1(78 - r - 4) + '" text-anchor="middle">' + (c.size != null ? String(c.size).replace('.', ',') : '') + '</text>'; }
+    else g += '<g class="fr-x"><line x1="' + f1(x - 4) + '" y1="88" x2="' + f1(x + 4) + '" y2="96"/><line x1="' + f1(x + 4) + '" y1="88" x2="' + f1(x - 4) + '" y2="96"/></g>'; });
+  tideSegs(rec).forEach(s => { const w = X(s.b) - X(s.a); if (w < 1) return; g += '<rect class="' + (s.up ? 'fr-up' : 'fr-down') + '" x="' + f1(X(s.a)) + '" y="108" width="' + f1(w) + '" height="14"/>'; if (w >= 40) g += '<text class="fr-t" x="' + f1(X(s.a) + w / 2) + '" y="119" text-anchor="middle">' + (w >= 150 ? (s.up ? 'marée montante, courant rentrant' : 'marée descendante, courant sortant') : w >= 70 ? (s.up ? 'montante' : 'descendante') : (s.up ? 'monte' : 'baisse')) + '</text>'; });
+  const stepH = dur > 5 * 3600000 ? 2 : 1; let t0 = Math.ceil(rec.start / 3600000) * 3600000; for (let t = t0; t < end; t += stepH * 3600000) { const x = X(t); if (x > X0 + 14 && x < X1 - 14) g += '<text class="fr-t" x="' + f1(x) + '" y="142" text-anchor="middle">' + fmtTime(t) + '</text>'; }
+  g += '<text class="fr-t" x="20" y="156">départ ' + fmtTime(rec.start) + '</text><text class="fr-t" x="320" y="156" text-anchor="end">fin ' + fmtTime(end) + '</text>';
+  return '<svg class="frise" viewBox="0 0 340 162" width="100%" role="img" aria-label="Frise de la session : prises, touches et activité">' + g + '</svg>' +
+    '<div class="fr-leg"><span><i class="fr-ok"></i> maillé</span><span><i class="fr-no"></i> sous la maille</span><span><b class="fr-xl">✕</b> touche, suivi, décroché</span><span>tailles en cm</span></div>';
+}
+function predFor(ts) {
+  try { const B = buildBriefing(dateKey(ts)); if (!B.hasMeteo) return null; const sp = fishPriority(B.key, B).first, minP = (S.params.simMin || 70) / 100, pool = (B.pool || []).filter(s => s.score >= minP); if (daurOff(B.key) && sp !== 'Loup') return null;
+    return { sp, n: pool.length, hit: pool.filter(s => s.catches.some(c => c.species === sp)).length }; } catch (e) { return null; }
+}
+function sessSnapshot(a) {
+  const mid = Math.round((a.start + a.end) / 2), snap = {};
+  try { snap.cond = { meteo: meteoAt(S.forecast, mid), moon: (() => { const m = moonInfo(mid); return { name: m.name, illum: m.illum }; })() }; } catch (e) { snap.cond = {}; }
+  try { snap.tideEx = findExtrema(levelSeries(a.start - 14 * 3600000, a.end + 14 * 3600000, 10, S.params.tide, S.forecast || [])).map(e => ({ t: e.t, type: e.type })); } catch (e) { snap.tideEx = []; }
+  try { const s = sunTimes(dateKey(a.start), S.params.lat, S.params.lon); snap.sun = { sunrise: s.sunrise, sunset: s.sunset }; } catch (e) {}
+  return snap;
+}
+function sessFicheHtml(rec, print) {
+  const cs = sessCatches(rec), ev = sessEvents(rec, cs), end = rec.end || rec.start, dur = (end - rec.start) / 60000, p = S.params, zn = id => { const z = S.zones.find(x => x.id === id); return z ? z.name : ''; };
+  const fish = cs.filter(c => c.species !== 'Seiche'), mail = fish.filter(c => isMaille(c, p)), pct = fish.length ? Math.round(mail.length * 100 / fish.length) : null, km = rec.dist || 0, hasKm = km >= 0.05;
+  const big = cs.slice().sort((a, b) => (b.size || 0) - (a.size || 0))[0], key = dateKey(rec.start), cond = rec.cond || {}, m = cond.meteo, tl = rec.touchLog || [];
+  const tile = (cls, lab, val, sub, extra) => '<div class="sf-tile ' + cls + '"><div class="sf-l">' + lab + '</div><div class="sf-v">' + val + '</div>' + (sub ? '<div class="sf-s">' + sub + '</div>' : '') + (extra || '') + '</div>';
+  const tap = (go, cls, lab, val, sub, extra) => '<button type="button" class="sf-tile sf-tap ' + cls + '" data-sf="' + go + '" aria-expanded="' + (print ? 'true' : 'false') + '"><div class="sf-l">' + lab + ' <small>(toucher)</small></div><div class="sf-v">' + val + '</div>' + (sub ? '<div class="sf-s">' + sub + '</div>' : '') + (extra || '') + '</button>';
+  const kv = (l, v) => '<tr><td>' + l + '</td><td>' + v + '</td></tr>';
+  let h = '<div class="sf" data-sid="' + rec.id + '"><div class="sf-head"><div><h3>Fiche de session</h3><p class="muted">' + longDate(key) + '</p></div><div class="muted sf-mode">' + (rec.mode === 'kayak' ? 'kayak / annexe' : 'à pied') + '</div></div>';
+  h += '<div class="sf-grid">' + tap('chart', 'sf-dur', 'Durée', fmtDur(dur), fmtTime(rec.start) + ' → ' + fmtTime(end))
+    + tap('dist', 'sf-dist', 'Distance', hasKm ? fr1(km, 2) + ' km' : 'non mesurée', rec.mode === 'pied' && hasKm ? Math.round(km * 1320) + ' pas' : '', hasKm && fish.length ? '<div class="sf-s sf-b">' + fr1(mail.length / km, 2) + ' maillé / km</div>' : '')
+    + tile('', 'Prises', String(cs.length), dur >= 15 && cs.length ? fr1(cs.length / (dur / 60)) + ' prise / heure' : '')
+    + tile('', 'Plus gros', big ? (big.size != null ? String(big.size).replace('.', ',') + ' cm' : '—') : '—', big ? esc(big.species) + (big.weight ? ' · ' + fr1(big.weight, 2) + ' kg' : '') : '')
+    + tile('sf-wide', 'Poissons maillés', pct == null ? '—' : pct + ' %', fish.length ? mail.length + ' sur ' + fish.length + (fish.every(c => c.species === 'Loup') ? ' (maille loup ' + p.maille.loup + ' cm)' : ' (maille de l\'espèce)') : 'aucune prise à mesurer') + '</div>';
+  // panneaux dépliables (toujours ouverts dans le PDF)
+  const z = ev.length ? activityZones(ev, rec.start, end) : { pic: null, calm: [] };
+  h += '<div class="sf-panel" id="sfChart"' + (print ? '' : ' hidden') + '><h4>Rythme de la session</h4>' + friseSvg(rec, cs, ev)
+    + (ev.length ? '<table class="sf-kv">' + kv("Pic d'activité", z.pic ? fmtTime(z.pic.a) + ' à ' + fmtTime(z.pic.b) + ' · ' + z.pic.cat + ' prise' + (z.pic.cat > 1 ? 's' : '') + (z.pic.tou ? ', ' + z.pic.tou + ' touche' + (z.pic.tou > 1 ? 's' : '') : '') : 'aucun (moins de 3 événements rapprochés)')
+      + kv("Peu d'activité", z.calm.length ? z.calm.map(c => fmtTime(c.a) + ' à ' + fmtTime(c.b)).join(' · ') : 'aucun trou de 30 min ou plus') + '</table><p class="muted sf-note">Pic : au moins 3 événements espacés de moins de 30 min. Calme : 30 min ou plus sans prise ni touche (pause, déplacement ou absence de poisson, l\'appli ne peut pas distinguer).</p>' : '') + '</div>';
+  h += '<div class="sf-panel" id="sfDist"' + (print ? '' : ' hidden') + '><h4>Distance et maillés</h4>' + (hasKm ? '<table class="sf-kv">' + kv('Poissons maillés par km', '<b>' + fr1(mail.length / km, 2) + '</b> (' + mail.length + ' sur ' + fr1(km, 2) + ' km)') + kv('Toutes les prises par km', fr1(cs.length / km, 2) + ' (' + cs.length + ' prise' + (cs.length > 1 ? 's' : '') + ')') + kv('Un maillé tous les', mail.length ? fr1(km / mail.length, 1) + ' km' : 'aucun maillé') + kv('Moyenne de vos sessions', '<span class="muted">dès 5 sessions notées</span>') + '</table><p class="muted sf-note">Le kilométrage vient du GPS de la session.</p>' : '<p class="muted">Distance non mesurée (GPS inactif ou session trop courte).</p>') + '</div>';
+  // conditions
+  const cr = (() => { const ex = (rec.tideEx || []).find(e => e.t > rec.start); return ex ? (ex.type === 'high' ? 'rentrant' : 'sortant') + ' au départ' : null; })();
+  const tideLine = (rec.tideEx || []).filter(e => e.t >= rec.start - 3 * 3600000 && e.t <= end + 6 * 3600000).slice(0, 3).map(e => (e.type === 'high' ? 'haute ' : 'basse ') + fmtTime(e.t)).join(' · ');
+  const sky = m ? (m.code != null && m.code >= 51 ? 'pluie' : m.cloud != null ? (m.cloud >= 60 ? 'couvert' : 'dégagé') : null) : null;
+  h += '<h4>Conditions pendant la session</h4><table class="sf-kv">'
+    + (m ? kv('Météo', [sky, m.temp != null ? Math.round(m.temp) + ' °C' : null, m.wind != null ? 'vent ' + cardinal(m.dir) + ' ' + Math.round(m.wind) + ' km/h' + (m.gust != null ? ' (rafales ' + Math.round(m.gust) + ')' : '') : null].filter(Boolean).join(' · ')) + (m.press != null ? kv('Pression', Math.round(m.press) + ' hPa' + (m.pTrend != null ? (m.pTrend > 0.5 ? ', en hausse' : m.pTrend < -0.5 ? ', en baisse' : ', stable') : '')) : '') : kv('Météo', '<span class="muted">non enregistrée</span>'))
+    + (tideLine ? kv('Marée (estimée)', tideLine) : '') + (cr ? kv('Courant', cr) : '') + (rec.water != null ? kv('Eau de l\'étang', fr1(rec.water) + ' °C') : '') + (cond.moon ? kv('Lune', esc(cond.moon.name) + ' ' + cond.moon.illum + ' %') : '') + '</table>';
+  // prises
+  h += '<h4>Prises</h4>';
+  if (cs.length) { h += '<div class="sf-list">' + cs.map(c => { const lure = [c.lureModel, c.lureColor, c.depthM != null ? fr1(c.depthM) + ' m' : null].filter(Boolean).join(', '), line2 = [c.zone ? zn(c.zone) : '', c.strata ? (STRATA_LBL[c.strata] || c.strata) : '', lure, c.notes ? '« ' + c.notes + ' »' : ''].filter(Boolean).map(esc).join(' · ');
+      return '<div class="sf-row"><div class="sf-r1"><b>' + esc(c.hhmm || fmtTime(c.ts)) + ' · ' + esc(c.species) + ' ' + (c.size != null ? String(c.size).replace('.', ',') + ' cm' : '') + '</b><span class="' + (c.species === 'Seiche' ? '' : isMaille(c, p) ? 'sf-okt' : 'sf-not') + '">' + (c.species === 'Seiche' ? '' : isMaille(c, p) ? 'maillé' : 'sous la maille') + '</span></div>' + (c.weight ? '<div class="muted">' + fr1(c.weight, 2) + ' kg' + (c.weightEst ? ' (estimé)' : '') + '</div>' : '') + (line2 ? '<div class="muted">' + line2 + '</div>' : '') + '</div>'; }).join('') + '</div>'; }
+  else h += '<p class="muted">Aucune prise : bredouille.</p>';
+  const tc = { touche: 0, suivi: 0, decroche: 0 }; tl.forEach(t => { if (tc[t.type] != null) tc[t.type]++; });
+  const parts = tl.length ? Object.keys(tc).filter(k => tc[k]).map(k => tc[k] + ' ' + TOUCH_LBL[k].toLowerCase() + (tc[k] > 1 && k !== 'suivi' ? 's' : '')) : (rec.touches ? [rec.touches + ' touche' + (rec.touches > 1 ? 's' : '')] : []);
+  h += '<p class="muted">' + (parts.length ? 'Aussi : ' + parts.join(', ') + '.' : 'Pas de touche notée.') + '</p>';
+  // bilan
+  const bz = topOf(cs.filter(c => c.zone), c => zn(c.zone)), strat = cs.filter(c => c.species === 'Loup' && c.strata), sc = { surface: 0, artist: 0, souple: 0 }; strat.forEach(c => { if (sc[c.strata] != null) sc[c.strata]++; });
+  const pr = rec.pred, got = pr ? cs.some(c => c.species === pr.sp) : null;
+  h += '<h4>Bilan</h4><table class="sf-kv">' + (bz ? kv('Meilleure zone', esc(bz.k) + ' (' + bz.n + ' prise' + (bz.n > 1 ? 's' : '') + ')') : '')
+    + (strat.length ? kv('Technique', 'surface ' + sc.surface + ' · artist ' + sc.artist + ' · souple ' + sc.souple) : '')
+    + (rec.stars != null ? kv('Note de la session', starsHtml(rec.stars, 4, 16) + ' ' + starString(rec.stars)) : '')
+    + (pr ? kv('Prévision de l\'appli', pr.n ? pr.hit + ' jour' + (pr.hit > 1 ? 's' : '') + ' proche' + (pr.hit > 1 ? 's' : '') + ' sur ' + pr.n + ' avaient donné ' + (pr.sp === 'Loup' ? 'du loup' : 'de la daurade') + ' · ce jour : ' + (got ? 'pris' : 'pas pris') : 'trop peu de jours comparables') : '') + '</table>';
+  // notes
+  h += '<h4>Notes</h4>' + (print ? '<p>' + (rec.note ? esc(rec.note) : '<span class="muted">—</span>') + '</p>' : '<textarea class="field sf-note-in" id="sfNote" rows="3" maxlength="600" placeholder="Une remarque sur cette sortie…">' + esc(rec.note || '') + '</textarea>');
+  if (!print) h += '<div class="row sf-btns"><button type="button" class="btn" data-sf="pdf">Exporter en PDF</button><button type="button" class="btn ghost" data-sf="back">Retour à la liste</button></div>';
+  else h += '<p class="muted sf-foot">Carnet de pêche · fiche générée le ' + fmtDateFr(dateKey(Date.now())) + '</p>';
+  return h + '</div>';
+}
+let SESSOPEN = null;
+async function sessAll() { return (await db.all('sessions')).filter(s => s && s.start).sort((a, b) => b.start - a.start); }
+async function renderSessList() {
+  const box = $('#sessList'); if (!box) return; const all = await sessAll();
+  if (!all.length) { box.innerHTML = '<p class="muted">Aucune session enregistrée. Démarrez une session dans l\'onglet Session : à « Fin de session », la fiche est créée ici.</p>'; return; }
+  let h = '', lastDay = '';
+  all.forEach(s => { const key = dateKey(s.start), end = s.end || s.start, cs = sessCatches(s), fish = cs.filter(c => c.species !== 'Seiche'), mail = fish.filter(c => isMaille(c, S.params)).length;
+    if (key !== lastDay) { h += '<h4 class="sl-day">' + longDate(key) + '</h4>'; lastDay = key; }
+    h += '<div class="sl-row"><div class="sl-main"><b>' + fmtTime(s.start) + ' → ' + fmtTime(end) + '</b> · ' + fmtDur((end - s.start) / 60000) + '<div class="muted">' + cs.length + ' prise' + (cs.length > 1 ? 's' : '') + (fish.length ? ' · ' + Math.round(mail * 100 / fish.length) + ' % maillés' : '') + ' · ' + (s.mode === 'kayak' ? 'kayak' : 'à pied') + '</div></div><div class="sl-btn"><button type="button" class="btn small" data-sess="' + s.id + '" data-act="open">Voir</button><button type="button" class="btn small ghost" data-sess="' + s.id + '" data-act="pdf">PDF</button></div></div>'; });
+  box.innerHTML = h;
+}
+async function openSess(id) {
+  const rec = (await sessAll()).find(s => s.id === id); if (!rec) return; SESSOPEN = rec;
+  $('#sessView').innerHTML = sessFicheHtml(rec, false); $('#sessView').hidden = false; $('#sessList').hidden = true; window.scrollTo(0, 0);
+}
+function closeSess() { SESSOPEN = null; $('#sessView').hidden = true; $('#sessView').innerHTML = ''; $('#sessList').hidden = false; renderSessList(); }
+function printSess(rec) {
+  document.querySelectorAll('#printSess').forEach(e => e.remove());
+  const d = document.createElement('div'); d.id = 'printSess'; d.innerHTML = sessFicheHtml(rec, true); document.body.appendChild(d); document.body.classList.add('printing-sess');
+  const old = document.title; document.title = 'Session ' + dateKey(rec.start);
+  const done = () => { document.body.classList.remove('printing-sess'); document.title = old; d.remove(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done); setTimeout(() => window.print(), 150);
+}
+function showSessFiche(id) {
+  if (root.CP && CP.showTab) CP.showTab('carnet'); const b = document.querySelector('.subtabs[data-group="carnet"] [data-sub="sessions"]'); if (b) b.click(); openSess(id);
+}
+function initSessUI() {
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-sess]'); if (b) { const id = +b.dataset.sess; if (b.dataset.act === 'pdf') { const rec = (await sessAll()).find(s => s.id === id); if (rec) printSess(rec); } else openSess(id); return; }
+    const t = e.target.closest('#sessView [data-sf]'); if (!t) return; const a = t.dataset.sf;
+    if (a === 'back') return closeSess(); if (a === 'pdf') return SESSOPEN && printSess(SESSOPEN);
+    const pn = $('#sf' + (a === 'chart' ? 'Chart' : 'Dist')); if (pn) { pn.hidden = !pn.hidden; t.setAttribute('aria-expanded', String(!pn.hidden)); }
+  });
+  document.addEventListener('change', async e => { if (e.target.id !== 'sfNote' || !SESSOPEN) return; SESSOPEN.note = e.target.value.trim(); await db.put('sessions', SESSOPEN); toast('Note enregistrée.'); });
+  const pick = $('#touchPick'); $('#btnTouch').addEventListener('click', () => { if (!S.active) return toast("Démarrez d'abord une session."); pick.hidden = !pick.hidden; });
+  pick.addEventListener('click', async e => { const b = e.target.closest('[data-touch]'); if (!b || !S.active) return; const type = b.dataset.touch; S.active.touchLog = (S.active.touchLog || []).concat([{ ts: Date.now(), type }]); S.active.touches = (S.active.touches || 0) + 1; await db.cfgSet('activeSession', S.active); pick.hidden = true; toast(TOUCH_LBL[type] + ' notée (n° ' + S.active.touches + ')'); });
+}
+function renderAll() { fillZones(); renderSession(); renderJournal(); renderTailles(); renderRecords(); renderBriefing(); renderSessList(); (root.CP && root.CP.onRender || []).forEach(f => { try { f(); } catch (e) { showErr('affichage : ' + e.message); } }); }
 
 /* ---- Enrichissement historique ---- */
 function enrichSay(t) { ['#enrichStatus', '#histEnrich'].forEach(id => { const e = $(id); if (e) e.textContent = t; }); }
@@ -973,7 +1117,7 @@ function bind() {
   const noteWater = async () => { const x = parseFloat(String($('#sessWater').value).replace(',', '.')); if (!isFinite(x) || x < 0 || x > 35) return toast('Entrez une température entre 0 et 35 °C.'); const ts = Date.now(); S.waterLog = (S.waterLog || []).concat([{ ts, v: x }]).slice(-500); await db.cfgSet('waterLog', S.waterLog); if (S.active) { S.active.water = x; await db.cfgSet('activeSession', S.active); } $('#sessWater').value = ''; wInfo(); renderBriefing(); toast('Eau notée : ' + String(x).replace('.', ',') + ' °C'); };
   $('#btnWaterSave').addEventListener('click', noteWater); $('#sessWater').addEventListener('keydown', e => { if (e.key === 'Enter') noteWater(); }); wInfo();
   $('#btnBlank').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.blank = true; await db.cfgSet('activeSession', S.active); toast('Bredouille notée (0 étoile si aucune prise).'); });
-  $('#btnTouch').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.touches++; await db.cfgSet('activeSession', S.active); toast('Touche n° ' + S.active.touches); });
+  initSessUI();
   $('#btnGenFiche').addEventListener('click', () => generateFiche()); $('#btnRefreshToday').addEventListener('click', async () => { await refreshForecast(true); renderBriefing(); toast('Conditions du jour actualisées.'); });
   $('#btnShareFiche').addEventListener('click', async () => { if (!S.fiche) return toast("Générez d'abord la fiche."); const t = ficheText(S.fiche); try { if (navigator.share) await navigator.share({ title: 'Fiche pêche', text: t }); else { await navigator.clipboard.writeText(t); toast('Fiche copiée.'); } } catch (e) {} });
   $('#btnEnrich').addEventListener('click', enrich); $('#yearSel').addEventListener('change', renderRecords); $('#strataYearSel').addEventListener('change', renderRecords);
@@ -984,7 +1128,7 @@ function bind() {
   $('#setMailleLoup').addEventListener('change', async e => { S.params.maille.loup = +e.target.value || 30; await db.cfgSet('params', S.params); renderAll(); });
   $('#setMailleDaurade').addEventListener('change', async e => { S.params.maille.daurade = +e.target.value || 23; await db.cfgSet('params', S.params); renderAll(); });
   $('#btnIcs').addEventListener('click', () => { const url = location.origin + location.pathname + '?briefing=demain', blob = new Blob([buildIcs(url)], { type: 'text/calendar' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'fiche-peche-17h.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
-  document.addEventListener('cp:tab', e => { if (e.detail === 'briefing') { renderBriefing(); refreshForecast().then(renderBriefing); } if (e.detail === 'carnet') { renderJournal(); renderTailles(); renderRecords(); } });
+  document.addEventListener('cp:tab', e => { if (e.detail === 'briefing') { renderBriefing(); refreshForecast().then(renderBriefing); } if (e.detail === 'carnet') { renderJournal(); renderTailles(); renderRecords(); renderSessList(); } });
   document.addEventListener('cp:theme', e => db.cfgSet('theme', e.detail));
   window.addEventListener('online', () => refreshForecast(true).then(renderBriefing));
 }

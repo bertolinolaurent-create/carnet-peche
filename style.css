@@ -362,3 +362,57 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
 .bt .ic .fishsvg{display:block;width:280px;max-width:80vw;height:auto;margin:2px auto 6px}
 .bt:has(.fishsvg) .ic{font-size:0;line-height:0}
 .bt:has(.fishsvg) .bn{font-size:1.5rem}
+
+/* v1.8 : fiches de session (Carnet › Sessions) */
+.sf-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.sf-head h3{margin:0;font-size:1.1rem}.sf-head p{margin:0}.sf-mode{font-size:.85rem;text-align:right}
+.sf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.sf-tile{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:left;color:var(--text);font:inherit;min-height:44px}
+.sf-tap{cursor:pointer;border:2px solid var(--accent)}
+.sf-l{font-size:.8rem;color:var(--muted)}.sf-l small{font-size:.75rem}
+.sf-v{font-size:1.4rem;font-weight:700;line-height:1.25}.sf-s{font-size:.8rem;color:var(--muted)}
+.sf-b{color:var(--text);font-weight:700;font-size:.9rem;margin-top:2px}
+.sf-wide{grid-column:1/-1}
+.sf-panel{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin:0 0 12px}
+.sf-panel[hidden]{display:none}
+.sf h4{margin:14px 0 6px;font-size:.95rem}.sf-panel h4{margin-top:0}
+.sf-kv{width:100%;border-collapse:collapse;font-size:.9rem}
+.sf-kv td{padding:4px 0;vertical-align:top}.sf-kv td:first-child{color:var(--muted);padding-right:10px;white-space:nowrap}.sf-kv td:last-child{text-align:right}
+.sf-note{font-size:.8rem;margin:6px 0 0}
+.sf-row{padding:8px 0;border-top:1px solid var(--line);font-size:.9rem}
+.sf-r1{display:flex;justify-content:space-between;gap:8px}
+.sf-okt{color:#0f7a45;font-weight:600}.sf-not{color:#9a5a00;font-weight:600}
+:root[data-theme="night"] .sf-okt{color:#5fe39a}:root[data-theme="night"] .sf-not{color:#f5b04c}
+.sf-note-in{width:100%;resize:vertical}
+.sf-btns{margin-top:12px}
+.frise{display:block;max-width:100%}
+.frise .fr-t{font-size:12px;fill:var(--muted)}.frise .fr-tp{fill:#0f7a45;font-weight:700}
+:root[data-theme="night"] .frise .fr-tp{fill:#7ee8b0}
+.frise .fr-cm{font-size:12px;fill:var(--text)}
+.frise .fr-calm{fill:var(--muted);fill-opacity:.14}.frise .fr-pic{fill:#2fbf71;fill-opacity:.18}
+.frise .fr-curve{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linejoin:round}
+.frise .fr-axis{stroke:var(--line);stroke-width:1}.frise .fr-sun{stroke:#e0a020;stroke-width:1;stroke-dasharray:3 3}
+.frise .fr-ok{fill:#2fbf71}.frise .fr-no{fill:#f59e0b}.frise .fr-sei{fill:#5b8def}
+.frise .fr-x line{stroke:#e5393a;stroke-width:2.5;stroke-linecap:round}
+.frise .fr-up{fill:#5aa9e6;fill-opacity:.4}.frise .fr-down{fill:var(--muted);fill-opacity:.22}
+.fr-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--muted);margin:2px 0 8px}
+.fr-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+.fr-leg i.fr-ok{background:#2fbf71}.fr-leg i.fr-no{background:#f59e0b}.fr-xl{color:#e5393a}
+.sl-day{margin:14px 0 4px;font-size:.95rem}.sl-day::first-letter{text-transform:uppercase}
+.sl-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.sl-btn{display:flex;gap:6px;flex-shrink:0}
+.touchpick{margin-top:6px}.touchpick[hidden]{display:none}
+#printSess{display:none}
+@media print{
+  body.printing-sess > *:not(#printSess){display:none!important}
+  body.printing-sess #printSess{display:block;background:#fff;color:#111;--bg:#fff;--surface:#fff;--text:#111;--muted:#555;--line:#bbb;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.printing-sess{background:#fff}
+  body.printing-sess .sf-tap{border-width:1px}
+  body.printing-sess .sf-grid,body.printing-sess .sf-panel,body.printing-sess .sf-row{break-inside:avoid}
+  body.printing-sess .sf-okt{color:#0f7a45!important}body.printing-sess .sf-not{color:#9a5a00!important}
+  body.printing-sess .sf-l small{display:none}
+  body.printing-sess .frise .fr-t,body.printing-sess .frise .fr-cm{fill:#111}
+  body.printing-sess .frise .fr-tp{fill:#0f7a45!important}
+  body.printing-sess .frise .fr-t,body.printing-sess .frise .fr-cm{fill:#111!important}
+  @page{margin:12mm}
+}
