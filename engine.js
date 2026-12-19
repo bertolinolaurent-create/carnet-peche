@@ -562,6 +562,7 @@ const ico = (k, s) => SVG(IC[k], s);
 Object.assign(IC, {
   sunrise: '<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 5v5M9.5 7.5L12 5l2.5 2.5"/>', sunset: '<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 10V5M9.5 7.5L12 10l2.5-2.5"/>',
   calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+  bolt: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>',
   play: '<path d="M8 5.5v13l10-6.5z"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   locate: '<circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>',
@@ -761,10 +762,10 @@ async function endSession() {
   const a = S.active; if (!a) return; a.end = Date.now(); { const g = gpsAcc(a), ls = S.lastSeen || a.lastSeen || a.start; if (a.end - ls > GAP_MS) g.lost += a.end - ls; } stopWatch(); wakeOff(); clearInterval(S.timer);
   const cs = sessionCatches(), stars = sessionStars(cs, S.params), c = cpue(a, cs, S.params), rec = Object.assign({}, a, { stars, cpue: c, catches: cs.length });
   const wEnd = a.water != null ? a.water : curWater(Date.now());
-  if (cs.length === 0) await addBlank(a.start, wEnd);
-  const saved = Object.assign({ id: a.id, water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, gps: gpsSummary(a.gps, a.start, a.end), touches: a.touches, touchLog: a.touchLog || [], pred: a.pred || null, blank: a.blank, stars, cpue: c, catches: cs.length, note: '' }, sessSnapshot(a));
+  if (cs.length === 0 && a.end - a.start >= 900000) await addBlank(a.start, wEnd);   // bredouille automatique (15 min minimum)
+  const saved = Object.assign({ id: a.id, water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, gps: gpsSummary(a.gps, a.start, a.end), touches: a.touches, touchLog: a.touchLog || [], pred: a.pred || null, blank: cs.length === 0, stars, cpue: c, catches: cs.length, note: '' }, sessSnapshot(a));
   await db.put('sessions', saved); if (S.sessDays) S.sessDays.add(dateKey(a.start));
-  S.active = null; await db.cfgSet('activeSession', null); showWake();
+  S.active = null; await db.cfgSet('activeSession', null); showWake(); S.lastId = null; renderLast();
   let box = $('#sessSummary'); if (!box) { box = document.createElement('div'); box.id = 'sessSummary'; box.className = 'card'; $('#tab-session').insertBefore(box, $('#tab-session .card:nth-of-type(2)')); }
   const f = (v, u) => v == null ? '<span class="muted">non calculé</span>' : v.toFixed(2).replace('.', ',') + ' ' + u;
   box.innerHTML = '<h2>Bilan de session ' + starsHtml(stars, 4, 18) + '</h2><ul class="kv"><li>Durée : ' + c.minutes + ' min · ' + c.km.toFixed(2).replace('.', ',') + ' km</li><li>Prises maillées : <b>' + c.perSortie + '</b></li><li>Par heure : ' + f(c.perHour, '/ h') + (c.minutes < 15 ? ' <small class="muted">(durée &lt; 15 min)</small>' : '') + '</li><li>Par km : ' + f(c.perKm, '/ km') + '</li></ul>';
@@ -786,14 +787,45 @@ async function addCatch(f, opts) {
   if (!(weight > 0)) { const e = estWeightKg(f.species, f.size, wp); if (e != null) { weight = +e.toFixed(3); weightEst = true; } else weight = null; }
   const meteo = meteoAt(S.forecast, ts), sea = seaAt(S.marine, ts), rec = { sea, ts, date, hhmm, species: f.species, size: f.size, weight, weightEst, zone, zoneNote, strata: f.strata || '', lureModel: f.lureModel || '', lureColor: f.lureColor || '', depthM: f.depthM != null ? f.depthM : null, bait: f.bait || [], water: f.water, wpt: f.wpt || '', current: f.current || '', notes: f.notes || '',
     sessionId: S.active ? S.active.id : null, meteo: meteo || null, moonAge: moonInfo(ts).age, lat, lon, photoId: (root.CP && root.CP.takePhoto) ? root.CP.takePhoto() : null };
-  rec.id = await db.put('prises', rec); if (gpsLater) getPosition().then(async pos => { if (!pos) return; rec.lat = pos.lat; rec.lon = pos.lon; rec.gpsAcc = Math.round(pos.acc || 0); await db.put('prises', rec); document.dispatchEvent(new CustomEvent('cp:catches')); }).catch(() => {}); S.catches.unshift(rec); S.catches.sort((a, b) => b.ts - a.ts); S.cal = calibrateWeights(S.catches);
+  rec.id = await db.put('prises', rec); if (gpsLater) getPosition().then(async pos => { if (!pos) return; rec.lat = pos.lat; rec.lon = pos.lon; rec.gpsAcc = Math.round(pos.acc || 0); if (!S.catches.includes(rec)) return; await db.put('prises', rec); document.dispatchEvent(new CustomEvent('cp:catches')); }).catch(() => {}); S.catches.unshift(rec); S.catches.sort((a, b) => b.ts - a.ts); S.cal = calibrateWeights(S.catches);
   const n = (await db.cfgGet('unsaved', 0)) + 1; await db.cfgSet('unsaved', n); if (n >= 5) toast(n + ' prises non sauvegardées : Outils › Réglages › Sauvegarde');
   document.dispatchEvent(new CustomEvent('cp:catches')); return rec;
 }
+function fillForm(r) {
+  const set = (id, v) => { const x = $('#' + id); if (x) x.value = v == null ? '' : v; };
+  set('fSpecies', r.species); $('#fSpecies').dispatchEvent(new Event('change')); set('fSize', r.size); set('fWeight', r.weightEst ? '' : r.weight); set('fZone', r.zone || ''); set('fStrata', r.strata); set('fLureModel', r.lureModel); set('fLureColor', r.lureColor); set('fDepth', r.depthM); set('fWater', r.water); set('fWpt', r.wpt); set('fCurrent', r.current); set('fNotes', r.notes);
+  document.querySelectorAll('.fBait').forEach(x => { x.checked = (r.bait || []).includes(x.value); });
+}
+function clearForm() { ['fSize', 'fWeight', 'fWpt', 'fNotes', 'fWater', 'fLureModel', 'fLureColor', 'fDepth'].forEach(i => $('#' + i).value = ''); $('#fCurrent').value = ''; document.querySelectorAll('.fBait').forEach(x => x.checked = false); }
 async function saveCatch() {
   const f = readForm(); if (!(f.size > 0)) { toast('Indiquez la taille (cm).'); return; }
-  const rec = await addCatch(f); ['fSize', 'fWeight', 'fWpt', 'fNotes', 'fWater', 'fLureModel', 'fLureColor', 'fDepth'].forEach(i => $('#' + i).value = ''); $('#fCurrent').value = ''; document.querySelectorAll('.fBait').forEach(x => x.checked = false);
-  const cat = category(rec.species, rec.size, S.params); toast(rec.species + ' ' + rec.size + ' cm · ' + cat + (rec.zoneNote ? ' · zone ' + rec.zoneNote : '')); renderAll();
+  const old = S.editing; let rec;
+  if (old) {   // correction : la nouvelle version garde l'heure, la session, la position et la photo de l'ancienne
+    rec = await addCatch(f, { ts: old.ts, date: old.date, hhmm: old.hhmm, gps: false }); rec.sessionId = old.sessionId; rec.lat = old.lat; rec.lon = old.lon; if (old.gpsAcc != null) rec.gpsAcc = old.gpsAcc; if (rec.photoId == null) rec.photoId = old.photoId; if (!f.zoneId) { rec.zone = old.zone; rec.zoneNote = old.zoneNote; }
+    await db.put('prises', rec); await db.del('prises', old.id); S.catches = S.catches.filter(c => c.id !== old.id); S.editing = null;
+  } else rec = await addCatch(f);
+  S.lastId = rec.id; clearForm();
+  const cat = category(rec.species, rec.size, S.params); toast((old ? 'Prise corrigée : ' : '') + rec.species + ' ' + rec.size + ' cm · ' + cat + (rec.zoneNote ? ' · zone ' + rec.zoneNote : '')); renderAll(); renderLast();
+}
+/* Dernière prise : Annuler (avec Rétablir pendant 10 s) / Modifier */
+function renderLast() {
+  const box = $('#lastCatch'); if (!box) return; box.hidden = false;
+  if (S.undoRec) { box.className = 'lastcatch undo'; box.innerHTML = '<span>Prise annulée</span><button type="button" class="btn" data-last="restore">Rétablir</button>'; return; }
+  if (S.editing) { box.className = 'lastcatch edit'; box.innerHTML = '<span>Correction de la prise de ' + esc(S.editing.hhmm || '') + ' : modifiez le formulaire puis enregistrez.</span><button type="button" class="btn ghost" data-last="abort">Abandonner</button>'; return; }
+  const c = S.lastId != null ? S.catches.find(x => x.id === S.lastId) : null; if (!c) { box.hidden = true; box.innerHTML = ''; return; }
+  const z = S.zones.find(x => x.id === c.zone);
+  box.className = 'lastcatch'; box.innerHTML = '<small class="muted">Dernière prise · ' + esc(c.hhmm || '') + '</small><b>' + esc(c.species) + ' ' + c.size + ' cm · ' + esc(category(c.species, c.size, S.params)) + (z ? ' · ' + esc(z.name) : '') + '</b><div class="row"><button type="button" class="btn" data-last="undo">Annuler</button><button type="button" class="btn ghost" data-last="edit">Modifier</button></div>';
+}
+function initLast() {
+  const box = $('#lastCatch'); if (!box) return;
+  const finalize = async () => { const r = S.undoRec; S.undoRec = null; if (r && r.photoId != null && root.CP && CP.db) { try { await CP.db.del('photos', r.photoId); } catch (e) {} } renderLast(); };
+  box.addEventListener('click', async e => {
+    const b = e.target.closest('[data-last]'); if (!b) return; const act = b.dataset.last;
+    if (act === 'undo') { const r = S.catches.find(x => x.id === S.lastId); if (!r) return; await db.del('prises', r.id); S.catches = S.catches.filter(x => x.id !== r.id); S.undoRec = r; S.lastId = null; S.cal = calibrateWeights(S.catches); clearTimeout(S.undoT); S.undoT = setTimeout(finalize, 10000); renderAll(); renderLast(); }
+    else if (act === 'restore') { const r = S.undoRec; if (!r) return; clearTimeout(S.undoT); S.undoRec = null; await db.put('prises', r); S.catches.push(r); S.catches.sort((a, b2) => b2.ts - a.ts); S.cal = calibrateWeights(S.catches); S.lastId = r.id; renderAll(); renderLast(); toast('Prise rétablie'); }
+    else if (act === 'edit') { const r = S.catches.find(x => x.id === S.lastId); if (!r) return; S.editing = r; fillForm(r); renderLast(); const t = $('#fSize'); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.focus(); } }
+    else if (act === 'abort') { S.editing = null; clearForm(); renderLast(); }
+  });
 }
 const MOIS = ['', 'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 const JM = { y: null, m: null }; let _thumbUrls = [];
@@ -1161,7 +1193,7 @@ function bind() {
   const wInfo = () => { const L = S.waterLog || [], l = L[L.length - 1]; $('#sessWaterInfo').textContent = l ? 'Dernière mesure : ' + String(l.v).replace('.', ',') + ' °C à ' + fmtTime(l.ts) + ' (' + fmtDateFr(dateKey(l.ts)) + '). Elle est reprise automatiquement dans vos prises et vos sorties sans prise.' : 'Aucune mesure notée.'; };
   const noteWater = async () => { const x = parseFloat(String($('#sessWater').value).replace(',', '.')); if (!isFinite(x) || x < 0 || x > 35) return toast('Entrez une température entre 0 et 35 °C.'); const ts = Date.now(); S.waterLog = (S.waterLog || []).concat([{ ts, v: x }]).slice(-500); await db.cfgSet('waterLog', S.waterLog); if (S.active) { S.active.water = x; await db.cfgSet('activeSession', S.active); } $('#sessWater').value = ''; wInfo(); renderBriefing(); toast('Eau notée : ' + String(x).replace('.', ',') + ' °C'); };
   $('#btnWaterSave').addEventListener('click', noteWater); $('#sessWater').addEventListener('keydown', e => { if (e.key === 'Enter') noteWater(); }); wInfo();
-  $('#btnBlank').addEventListener('click', async () => { if (!S.active) return toast("Démarrez d'abord une session."); S.active.blank = true; await db.cfgSet('activeSession', S.active); toast('Bredouille notée (0 étoile si aucune prise).'); });
+  initLast();
   initSessUI();
   $('#btnGenFiche').addEventListener('click', () => generateFiche()); $('#btnRefreshToday').addEventListener('click', async () => { await refreshForecast(true); renderBriefing(); toast('Conditions du jour actualisées.'); });
   $('#btnShareFiche').addEventListener('click', async () => { if (!S.fiche) return toast("Générez d'abord la fiche."); const t = ficheText(S.fiche); try { if (navigator.share) await navigator.share({ title: 'Fiche pêche', text: t }); else { await navigator.clipboard.writeText(t); toast('Fiche copiée.'); } } catch (e) {} });

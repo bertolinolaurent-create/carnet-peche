@@ -207,11 +207,11 @@ function setupVoice() {
   $('#voiceText').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); analyse(); } });
   btn.addEventListener('click', () => {
     if (!SR || navigator.onLine === false) { $('#voiceText').focus(); toast(SR ? 'Hors-ligne : utilisez le micro du clavier, puis « Analyser ».' : 'Micro intégré indisponible : utilisez le micro du clavier, puis « Analyser ».'); return; }
-    const rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = false; rec.maxAlternatives = 1; btn.innerHTML = CP.ico('mic', 18) + ' Je vous écoute…';
+    const rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = false; rec.maxAlternatives = 1; btn.classList.add('listening'); btn.setAttribute('aria-label', 'Je vous écoute…');
     rec.onresult = e => { $('#voiceText').value = e.results[0][0].transcript; analyse(); };
     rec.onerror = e => toast('Micro : ' + (e.error === 'not-allowed' ? 'autorisation refusée' : e.error) + '. Vous pouvez dicter au clavier.');
-    rec.onend = () => { btn.innerHTML = CP.ico('mic', 18) + ' Dictée vocale'; };
-    try { rec.start(); } catch (e) { btn.innerHTML = CP.ico('mic', 18) + ' Dictée vocale'; }
+    rec.onend = () => { btn.classList.remove('listening'); btn.setAttribute('aria-label', 'Dictée vocale'); };
+    try { rec.start(); } catch (e) { btn.classList.remove('listening'); }
   });
 }
 

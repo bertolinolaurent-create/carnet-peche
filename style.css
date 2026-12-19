@@ -435,3 +435,15 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
 .simico{vertical-align:-6px;margin-right:6px;color:var(--accent)}
 .gpsinfo{font-size:.85rem;margin:6px 0 0}.gpsinfo.ok{color:#0f7a45}.gpsinfo.ko{color:#9a5a00;font-weight:600}
 :root[data-theme="night"] .gpsinfo.ok{color:#5fe39a}:root[data-theme="night"] .gpsinfo.ko{color:#f5b04c}
+.actrow{display:flex;gap:10px;margin:8px 0}
+.bigbtn{flex:1;height:84px;min-height:84px;display:flex;align-items:center;justify-content:center;border-radius:14px}
+#btnVoice.bigbtn{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#btnVoice.listening{background:var(--danger);border-color:var(--danger);color:#fff;animation:vpulse 1s ease-in-out infinite}
+#btnTouch.bigbtn{background:transparent;color:var(--danger);border:2px solid var(--danger)}
+.touchpick .btn{flex:1;min-height:60px;font-size:1.05rem}
+.lastcatch{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;display:flex;flex-direction:column;gap:4px}
+.lastcatch .row{margin:6px 0 0}.lastcatch .row .btn{flex:1;min-height:48px}
+.lastcatch.undo,.lastcatch.edit{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;background:var(--surface)}
+.lastcatch.undo .btn,.lastcatch.edit .btn{min-height:44px}
+@keyframes vpulse{50%{opacity:.7}}
+@media (prefers-reduced-motion:reduce){#btnVoice.listening{animation:none}}
