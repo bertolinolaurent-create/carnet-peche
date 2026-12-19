@@ -533,7 +533,7 @@ async function buildXlsx() {
 async function buildZip() {
   await loadScript('jszip.min.js'); const st = S(), z = new JSZip(), photos = await CP.db.all('photos'), sessions = await CP.db.all('sessions');
   z.file('prises.json', JSON.stringify(st.catches)); z.file('sessions.json', JSON.stringify(sessions));
-  z.file('config.json', JSON.stringify({ version: 1, saved: new Date().toISOString(), params: st.params, zones: st.zones, extras: st.extras || {}, fiche: st.fiche || null, blanks: st.blanks || [], waterLog: st.waterLog || [], baits: await CP.db.cfgGet('baits', []) }));
+  z.file('config.json', JSON.stringify({ version: 1, saved: new Date().toISOString(), params: st.params, zones: st.zones, extras: st.extras || {}, fiche: st.fiche || null, blanks: st.blanks || [], preds: st.preds || {}, waterLog: st.waterLog || [], baits: await CP.db.cfgGet('baits', []) }));
   const idx = []; photos.forEach(p => { z.file('photos/' + p.id + '.jpg', p.blob); idx.push({ id: p.id, ts: p.ts, w: p.w, h: p.h }); }); z.file('photos.json', JSON.stringify(idx));
   z.file('prises.xlsx', await buildXlsx());
   return z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
@@ -559,7 +559,7 @@ function setupBackup() {
       for (const s of ['prises', 'sessions', 'photos']) await CP.db.clear(s);
       for (const c of pr) await CP.db.put('prises', c); for (const s of ses) await CP.db.put('sessions', s);
       for (const p of idx) { const fl = z.file('photos/' + p.id + '.jpg'); if (fl) await CP.db.put('photos', { id: p.id, ts: p.ts, w: p.w, h: p.h, blob: await fl.async('blob') }); }
-      if (cfg.params) await CP.db.cfgSet('params', cfg.params); if (cfg.zones) await CP.db.cfgSet('zones', cfg.zones); if (cfg.extras) await CP.db.cfgSet('extras', cfg.extras); if (cfg.waterLog) { await CP.db.cfgSet('waterLog', cfg.waterLog); } if (cfg.blanks) { await CP.db.cfgSet('blanks', cfg.blanks); } if (cfg.baits) await CP.db.cfgSet('baits', cfg.baits);
+      if (cfg.params) await CP.db.cfgSet('params', cfg.params); if (cfg.zones) await CP.db.cfgSet('zones', cfg.zones); if (cfg.extras) await CP.db.cfgSet('extras', cfg.extras); if (cfg.waterLog) { await CP.db.cfgSet('waterLog', cfg.waterLog); } if (cfg.blanks) { await CP.db.cfgSet('blanks', cfg.blanks); } if (cfg.baits) await CP.db.cfgSet('baits', cfg.baits); if (cfg.preds) await CP.db.cfgSet('preds', cfg.preds);
       await CP.reload(); await markSaved('restaurée'); toast('Sauvegarde restaurée : ' + pr.length + ' prises');
     } catch (er) { toast('Restauration impossible : ' + er.message); }
   });

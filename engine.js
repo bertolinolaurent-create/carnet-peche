@@ -406,7 +406,7 @@ async function loadState() {
   S.catches = (await db.all('prises')).sort((a, b) => b.ts - a.ts);
   S.cal = calibrateWeights(S.catches); S.active = await db.cfgGet('activeSession', null); S.extras = await db.cfgGet('extras', {});
   const fc = await db.cfgGet('meteo:forecast', null); if (fc) { S.forecast = fc.rows; S.fetched = fc.fetched; S.forecastSrc = fc.src || ''; }
-  S.blanks = await db.cfgGet('blanks', []); S.waterLog = await db.cfgGet('waterLog', []); const mr = await db.cfgGet('marine:forecast', null); if (mr) { S.marine = mr.rows; S.marineFetched = mr.fetched; }
+  S.blanks = await db.cfgGet('blanks', []); S.preds = await db.cfgGet('preds', {}); try { S.sessDays = new Set((await db.all('sessions')).filter(x => x && x.start).map(x => dateKey(x.start))); } catch (e) { S.sessDays = new Set(); } S.waterLog = await db.cfgGet('waterLog', []); const mr = await db.cfgGet('marine:forecast', null); if (mr) { S.marine = mr.rows; S.marineFetched = mr.fetched; }
 }
 
 async function refreshForecast(force) {
@@ -642,7 +642,7 @@ function renderDay(key, sfx, lbl, today) {
   q('tideTimes').innerHTML = '';
   const mn = B.moon; q('moonBox').className = ''; q('moonBox').innerHTML = moonHtml(mn);
   q('peaksBox').className = ''; q('peaksBox').innerHTML = '<ul class="kv">' + B.pk.peaks.filter(p => !/^Étale/.test(p.label)).map(p => '<li>' + (p.major ? '<span class="pkstar">' + SVG(IC.star, 14) + '</span> ' : '') + p.label + ' : ' + fmtTime(p.a) + '–' + fmtTime(p.b) + '</li>').join('') + '</ul><p class="muted">L\'étoile marque l\'aube ou le crépuscule combiné à un changement de courant.</p>';
-  const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B, lbl);
+  const sb = q('similarBox'); sb.className = ''; sb.innerHTML = simHtml(B, lbl) + (sfx === '' ? predTrackLine() : '');
   if (q('waterBox')) { q('waterBox').className = ''; q('waterBox').innerHTML = waterHtml(key); }
   renderGrid(key, sfx, B, window.CP && CP.zoneScores ? CP.zoneScores(key) : null);
   B.from = from; return B;
@@ -650,7 +650,7 @@ function renderDay(key, sfx, lbl, today) {
 const fmtLong = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 const longDate = key => fmtLong.format(new Date(key + 'T12:00:00Z'));
 function renderBriefing() {
-  if (!$('#tideChart')) return; const key = tomorrowKey(), k0 = dateKey(Date.now()), B = renderDay(key, '', 'demain', false), B0 = renderDay(k0, 'T', "aujourd'hui", true);
+  if (!$('#tideChart')) return; const key = tomorrowKey(), k0 = dateKey(Date.now()), B = renderDay(key, '', 'demain', false), B0 = renderDay(k0, 'T', "aujourd'hui", true); freezePred(key, B); freezePred(k0, B0);
   { const sb = $('#seasonBoxO'); if (sb) { sb.className = ''; sb.innerHTML = seasonHtml(k0); $('#seasonDate').textContent = 'Informations pour ' + longDate(k0) + '. Sans effet sur les calculs.'; } }
   const srcTxt = '<br><small>Météo : ' + esc(S.forecastSrc || 'modèle Open-Meteo') + '</small>'; $('#banTomorrow').innerHTML = ico('calendar', 20) + ' Prévisions de demain : ' + longDate(key) + srcTxt; $('#banToday').innerHTML = ico('sun', 20) + " Conditions d'aujourd'hui : " + longDate(k0) + ' (mis à jour ' + fmtTime(Date.now()) + ')' + srcTxt;
   const tb = $('#todayBody'); tb.className = '';
@@ -721,7 +721,7 @@ function startWatch() {
 function stopWatch() { if (S.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(S.watch); S.watch = null; S.last = null; }
 async function startSession(mode) {
   S.active = { id: Date.now(), start: Date.now(), mode, dist: 0, touches: 0, touchLog: [], blank: false, pred: predFor(Date.now()) }; await db.cfgSet('activeSession', S.active);
-  startWatch(); tickStart(); renderSession(); const pre = $('#sessSummary'); if (pre) pre.innerHTML = '';
+  { const k = dateKey(Date.now()); if (!S.preds) S.preds = {}; if (S.active.pred && !S.preds[k]) { S.preds[k] = S.active.pred; db.cfgSet('preds', S.preds); } } startWatch(); tickStart(); renderSession(); const pre = $('#sessSummary'); if (pre) pre.innerHTML = '';
   if (mode === 'kayak' && S.forecast) { const B = buildBriefing(dateKey(Date.now())); if (B.saf && B.saf.kayak.level === 'red') toast('Sécurité : ' + B.saf.kayak.text); }
 }
 function tickStart() { clearInterval(S.timer); S.timer = setInterval(renderSession, 1000); }
@@ -737,7 +737,7 @@ async function endSession() {
   const wEnd = a.water != null ? a.water : curWater(Date.now());
   if (cs.length === 0) await addBlank(a.start, wEnd);
   const saved = Object.assign({ id: a.id, water: wEnd, start: a.start, end: a.end, mode: a.mode, dist: a.dist, touches: a.touches, touchLog: a.touchLog || [], pred: a.pred || null, blank: a.blank, stars, cpue: c, catches: cs.length, note: '' }, sessSnapshot(a));
-  await db.put('sessions', saved);
+  await db.put('sessions', saved); if (S.sessDays) S.sessDays.add(dateKey(a.start));
   S.active = null; await db.cfgSet('activeSession', null);
   let box = $('#sessSummary'); if (!box) { box = document.createElement('div'); box.id = 'sessSummary'; box.className = 'card'; $('#tab-session').insertBefore(box, $('#tab-session .card:nth-of-type(2)')); }
   const f = (v, u) => v == null ? '<span class="muted">non calculé</span>' : v.toFixed(2).replace('.', ',') + ' ' + u;
@@ -944,9 +944,29 @@ function friseSvg(rec, cs, ev) {
   return '<svg class="frise" viewBox="0 0 340 162" width="100%" role="img" aria-label="Frise de la session : prises, touches et activité">' + g + '</svg>' +
     '<div class="fr-leg"><span><i class="fr-ok"></i> maillé</span><span><i class="fr-no"></i> sous la maille</span><span><b class="fr-xl">✕</b> touche, suivi, décroché</span><span>tailles en cm</span></div>';
 }
-function predFor(ts) {
-  try { const B = buildBriefing(dateKey(ts)); if (!B.hasMeteo) return null; const sp = fishPriority(B.key, B).first, minP = (S.params.simMin || 70) / 100, pool = (B.pool || []).filter(s => s.score >= minP); if (daurOff(B.key) && sp !== 'Loup') return null;
-    return { sp, n: pool.length, hit: pool.filter(s => s.catches.some(c => c.species === sp)).length }; } catch (e) { return null; }
+function predFromB(B) {
+  try { if (!B || !B.hasMeteo) return null; const sp = fishPriority(B.key, B).first, minP = (S.params.simMin || 70) / 100, pool = (B.pool || []).filter(s => s.score >= minP);
+    return { sp, n: pool.length, hit: pool.filter(s => s.catches.some(c => c.species === sp)).length, ts: Date.now() }; } catch (e) { return null; }
+}
+function predFor(ts) { try { return predFromB(buildBriefing(dateKey(ts))); } catch (e) { return null; } }
+// La prévision d'un jour est figée la première fois que le Briefing la calcule (jamais après coup).
+function freezePred(key, B) {
+  if (!S.preds) S.preds = {}; if (S.preds[key] || key < dateKey(Date.now())) return; const p = predFromB(B); if (!p || !p.n) return;   // sans jours comparables : on réessaie plus tard, rien n'est figé
+  S.preds[key] = p; db.cfgSet('preds', S.preds);
+}
+// Verdict du jour : favorable = au moins 50 % des jours proches avaient donné l'espèce visée ; « pris » = au moins un poisson maillé de cette espèce.
+function predVerdict(key) {
+  const pr = (S.preds || {})[key]; if (!pr || !pr.n) return null;
+  const outing = S.catches.some(c => c.date === key) || (S.blanks || []).some(b => b.date === key) || (S.sessDays && S.sessDays.has(key)); if (!outing) return null;
+  const got = S.catches.filter(c => c.date === key && c.species === pr.sp && isMaille(c, S.params)).length, fav = pr.hit / pr.n >= 0.5;
+  return { ok: fav === (got > 0), fav, got, sp: pr.sp, hit: pr.hit, n: pr.n };
+}
+const pastille = v => v ? '<span class="pv ' + (v.ok ? 'pv-ok' : 'pv-ko') + '">Prévision ' + (v.ok ? 'valable' : 'ratée') + '</span>' : '';
+function predDetail(v) { const nm = v.sp === 'Loup' ? 'loup' : 'daurade'; return (v.fav ? 'Favorable' : 'Peu favorable') + (v.sp === 'Loup' ? ' au loup' : ' à la daurade') + ' (' + v.hit + ' jour' + (v.hit > 1 ? 's' : '') + ' proche' + (v.hit > 1 ? 's' : '') + ' sur ' + v.n + ') · résultat : ' + (v.got ? v.got + ' ' + nm + (v.got > 1 ? 's' : '') + ' maillé' + (v.got > 1 ? 's' : '') + ' pris' : 'aucun ' + nm + ' maillé pris'); }
+function predTrackLine() {
+  const days = Object.keys(S.preds || {}).filter(k => k < dateKey(Date.now()) || predVerdict(k)).sort().reverse().map(k => ({ k, v: predVerdict(k) })).filter(x => x.v).slice(0, 20), ok = days.filter(x => x.v.ok).length;
+  if (!days.length) return '<p class="muted predline">Fiabilité des prévisions : aucune sortie notée avec une prévision enregistrée pour l\'instant.</p>';
+  return '<p class="predline">Prévisions valables sur vos ' + (days.length > 1 ? days.length + ' dernières sorties' : 'dernière sortie') + ' : <b>' + ok + ' sur ' + days.length + '</b>' + (days.length < 15 ? ' <span class="muted">(trop tôt pour conclure)</span>' : '') + '</p>';
 }
 function sessSnapshot(a) {
   const mid = Math.round((a.start + a.end) / 2), snap = {};
@@ -991,11 +1011,11 @@ function sessFicheHtml(rec, print) {
   h += '<p class="muted">' + (parts.length ? 'Aussi : ' + parts.join(', ') + '.' : 'Pas de touche notée.') + '</p>';
   // bilan
   const bz = topOf(cs.filter(c => c.zone), c => zn(c.zone)), strat = cs.filter(c => c.species === 'Loup' && c.strata), sc = { surface: 0, artist: 0, souple: 0 }; strat.forEach(c => { if (sc[c.strata] != null) sc[c.strata]++; });
-  const pr = rec.pred, got = pr ? cs.some(c => c.species === pr.sp) : null;
+  const pr = rec.pred, pv = predVerdict(key);
   h += '<h4>Bilan</h4><table class="sf-kv">' + (bz ? kv('Meilleure zone', esc(bz.k) + ' (' + bz.n + ' prise' + (bz.n > 1 ? 's' : '') + ')') : '')
     + (strat.length ? kv('Technique', 'surface ' + sc.surface + ' · artist ' + sc.artist + ' · souple ' + sc.souple) : '')
     + (rec.stars != null ? kv('Note de la session', starsHtml(rec.stars, 4, 16) + ' ' + starString(rec.stars)) : '')
-    + (pr ? kv('Prévision de l\'appli', pr.n ? pr.hit + ' jour' + (pr.hit > 1 ? 's' : '') + ' proche' + (pr.hit > 1 ? 's' : '') + ' sur ' + pr.n + ' avaient donné ' + (pr.sp === 'Loup' ? 'du loup' : 'de la daurade') + ' · ce jour : ' + (got ? 'pris' : 'pas pris') : 'trop peu de jours comparables') : '') + '</table>';
+    + (pv ? kv('Prévision de l\'appli', pastille(pv) + '<div class="muted">' + predDetail(pv) + '</div>') : (pr && pr.n ? kv('Prévision de l\'appli', pr.hit + ' jour' + (pr.hit > 1 ? 's' : '') + ' proche' + (pr.hit > 1 ? 's' : '') + ' sur ' + pr.n + ' avaient donné ' + (pr.sp === 'Loup' ? 'du loup' : 'de la daurade')) : '')) + '</table>';
   // notes
   h += '<h4>Notes</h4>' + (print ? '<p>' + (rec.note ? esc(rec.note) : '<span class="muted">—</span>') + '</p>' : '<textarea class="field sf-note-in" id="sfNote" rows="3" maxlength="600" placeholder="Une remarque sur cette sortie…">' + esc(rec.note || '') + '</textarea>');
   if (!print) h += '<div class="row sf-btns"><button type="button" class="btn" data-sf="pdf">Exporter en PDF</button><button type="button" class="btn ghost" data-sf="back">Retour à la liste</button></div>';
@@ -1010,7 +1030,7 @@ async function renderSessList() {
   let h = '', lastDay = '';
   all.forEach(s => { const key = dateKey(s.start), end = s.end || s.start, cs = sessCatches(s), fish = cs.filter(c => c.species !== 'Seiche'), mail = fish.filter(c => isMaille(c, S.params)).length;
     if (key !== lastDay) { h += '<h4 class="sl-day">' + longDate(key) + '</h4>'; lastDay = key; }
-    h += '<div class="sl-row"><div class="sl-main"><b>' + fmtTime(s.start) + ' → ' + fmtTime(end) + '</b> · ' + fmtDur((end - s.start) / 60000) + '<div class="muted">' + cs.length + ' prise' + (cs.length > 1 ? 's' : '') + (fish.length ? ' · ' + Math.round(mail * 100 / fish.length) + ' % maillés' : '') + ' · ' + (s.mode === 'kayak' ? 'kayak' : 'à pied') + '</div></div><div class="sl-btn"><button type="button" class="btn small" data-sess="' + s.id + '" data-act="open">Voir</button><button type="button" class="btn small ghost" data-sess="' + s.id + '" data-act="pdf">PDF</button></div></div>'; });
+    h += '<div class="sl-row"><div class="sl-main"><b>' + fmtTime(s.start) + ' → ' + fmtTime(end) + '</b> · ' + fmtDur((end - s.start) / 60000) + '<div class="muted">' + cs.length + ' prise' + (cs.length > 1 ? 's' : '') + (fish.length ? ' · ' + Math.round(mail * 100 / fish.length) + ' % maillés' : '') + ' · ' + (s.mode === 'kayak' ? 'kayak' : 'à pied') + '</div>' + (pastille(predVerdict(key)) ? '<div>' + pastille(predVerdict(key)) + '</div>' : '') + '</div><div class="sl-btn"><button type="button" class="btn small" data-sess="' + s.id + '" data-act="open">Voir</button><button type="button" class="btn small ghost" data-sess="' + s.id + '" data-act="pdf">PDF</button></div></div>'; });
   box.innerHTML = h;
 }
 async function openSess(id) {
