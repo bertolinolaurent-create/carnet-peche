@@ -205,13 +205,38 @@ function setupVoice() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, btn = $('#btnVoice');
   $('#btnParse').addEventListener('click', analyse);
   $('#voiceText').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); analyse(); } });
+  /* Dictée longue : écoute jusqu'à « enregistrer poisson », 8 s de silence, 60 s au total, ou un nouvel appui */
+  const KEY = /\benregistre[rz]?\s+(?:le\s+|la\s+|ce\s+)?(?:poisson|prise)\b/i, SIL = 8000, MAXV = 60000;
+  let V = null;
+  const merge = res => { const parts = []; Array.from(res).forEach(r => { const t = String(r[0].transcript || '').trim(); if (!t) return; if (parts.length && t.toLowerCase().startsWith(parts[parts.length - 1].toLowerCase())) parts[parts.length - 1] = t; else parts.push(t); }); return parts.join(' '); };
+  const stopV = (auto) => {
+    if (!V) return; const v = V; V = null; clearTimeout(v.sil); clearTimeout(v.cap); try { v.rec.onend = null; v.rec.stop(); } catch (e) {}
+    btn.classList.remove('listening'); btn.setAttribute('aria-label', 'Dictée vocale');
+    const full = (v.acc + ' ' + v.cur).trim(), hasKey = KEY.test(full), txt = full.replace(KEY, '').replace(/\s+/g, ' ').trim();
+    if (!txt) { toast("Rien entendu. Appuyez sur le micro et réessayez."); return; }
+    $('#voiceText').value = txt; analyse();
+    if (hasKey) {
+      if (!(parseFloat(String($('#fSize').value).replace(',', '.')) > 0)) { toast('« Enregistrer poisson » entendu, mais la taille n\'a pas été comprise : rien n\'est enregistré. Complétez puis appuyez sur Enregistrer.'); return; }
+      $('#btnSaveCatch').click();
+    } else toast('Dictée terminée. Vérifiez puis appuyez sur Enregistrer (ou redictez en finissant par « enregistrer poisson »).');
+  };
+  const startV = v => {
+    const rec = new SR(); v.rec = rec; rec.lang = 'fr-FR'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+    rec.onresult = e => {
+      v.cur = merge(e.results); $('#voiceText').value = (v.acc + ' ' + v.cur).trim();
+      clearTimeout(v.sil); v.sil = setTimeout(() => stopV(true), SIL);
+      if (KEY.test(v.acc + ' ' + v.cur)) stopV(true);
+    };
+    rec.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; if (V === v) { toast('Micro : ' + (e.error === 'not-allowed' ? 'autorisation refusée' : e.error) + '. Vous pouvez dicter au clavier.'); stopV(); } };
+    rec.onend = () => { if (V !== v) return; v.acc = (v.acc + ' ' + v.cur).trim(); v.cur = ''; try { startV(v); } catch (e) { stopV(); } };   // Android coupe parfois seul : on relance
+    rec.start();
+  };
   btn.addEventListener('click', () => {
+    if (V) { stopV(); return; }
     if (!SR || navigator.onLine === false) { $('#voiceText').focus(); toast(SR ? 'Hors-ligne : utilisez le micro du clavier, puis « Analyser ».' : 'Micro intégré indisponible : utilisez le micro du clavier, puis « Analyser ».'); return; }
-    const rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = false; rec.maxAlternatives = 1; btn.classList.add('listening'); btn.setAttribute('aria-label', 'Je vous écoute…');
-    rec.onresult = e => { $('#voiceText').value = e.results[0][0].transcript; analyse(); };
-    rec.onerror = e => toast('Micro : ' + (e.error === 'not-allowed' ? 'autorisation refusée' : e.error) + '. Vous pouvez dicter au clavier.');
-    rec.onend = () => { btn.classList.remove('listening'); btn.setAttribute('aria-label', 'Dictée vocale'); };
-    try { rec.start(); } catch (e) { btn.classList.remove('listening'); }
+    V = { acc: '', cur: '', rec: null, sil: null, cap: null }; btn.classList.add('listening'); btn.setAttribute('aria-label', 'Je vous écoute… appuyez pour arrêter');
+    V.sil = setTimeout(() => stopV(true), SIL + 4000); V.cap = setTimeout(() => stopV(true), MAXV);
+    try { startV(V); toast('Parlez. Terminez par « enregistrer poisson ».'); } catch (e) { V = null; btn.classList.remove('listening'); }
   });
 }
 
